@@ -273,13 +273,13 @@ func (s *Server) setupRoutes() (err error) {
 		}
 
 		// Transfer Policies Resource
-		transferPolicies := v1.Group("/transfer-policies", authenticate)
+		policies := v1.Group("/policies", authenticate)
 		{
-			transferPolicies.GET("", authorize(permiss.TransferPoliciesView), s.ListTransferPolicies)
-			transferPolicies.POST("", authorize(permiss.TransferPoliciesManage), s.CreateTransferPolicy)
-			transferPolicies.GET("/:id", authorize(permiss.TransferPoliciesManage), s.TransferPolicyDetail)
-			transferPolicies.PUT("/:id", authorize(permiss.TransferPoliciesManage), s.UpdateTransferPolicy)
-			transferPolicies.DELETE("/:id", authorize(permiss.TransferPoliciesManage), s.DeleteTransferPolicy)
+			policies.GET("", authorize(permiss.TransferPoliciesView), s.ListTransferPolicies)
+			policies.POST("", authorize(permiss.TransferPoliciesManage), s.CreateTransferPolicy)
+			policies.GET("/:id", authorize(permiss.TransferPoliciesManage), s.TransferPolicyDetail)
+			policies.PUT("/:id", authorize(permiss.TransferPoliciesManage), s.UpdateTransferPolicy)
+			policies.DELETE("/:id", authorize(permiss.TransferPoliciesManage), s.DeleteTransferPolicy)
 		}
 
 		// Counterparties Resource
