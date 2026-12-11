@@ -127,7 +127,13 @@ func (s *Server) CreateUser(c *gin.Context) {
 	if err = s.store.CreateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.CreateUser()"},
 	}); err != nil {
-		// TODO: handle other error types that would return a 400
+		// NOTE: the role was validated above and the password is randomly generated, so
+		// the only constraint violation expected here is a duplicate email address.
+		if errors.Is(err, dberr.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, api.Error(ErrUserEmailExists))
+			return
+		}
+
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error(err))
 		return
@@ -284,7 +290,13 @@ func (s *Server) UpdateUser(c *gin.Context) {
 			return
 		}
 
-		// TODO: handle other types of database errors and constraints
+		// NOTE: the role was validated above and the password is not updated, so the
+		// only constraint violation expected here is a duplicate email address.
+		if errors.Is(err, dberr.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, api.Error(ErrUserEmailExists))
+			return
+		}
+
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error(err))
 		return

@@ -106,9 +106,15 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 	if err = s.store.UpdateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateProfile()"},
 	}); err != nil {
-		// TODO: handle email unique constraint violation.
-		c.Error(err)
-		c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
+		switch {
+		case errors.Is(err, dberr.ErrNotFound):
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+		case errors.Is(err, dberr.ErrAlreadyExists):
+			c.JSON(http.StatusConflict, api.Error(ErrUserEmailExists))
+		default:
+			c.Error(err)
+			c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
+		}
 		return
 	}
 
