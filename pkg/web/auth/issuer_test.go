@@ -20,6 +20,10 @@ type TokenTestSuite struct {
 	testdata map[string]string
 }
 
+// Ensure the suite hooks match the testify interfaces; testify silently ignores hooks
+// whose names do not match exactly (e.g. SetupSubtest instead of SetupSubTest).
+var _ suite.SetupAllSuite = (*TokenTestSuite)(nil)
+
 func (s *TokenTestSuite) SetupSuite() {
 	// Create the keys map from the testdata directory to create new token managers.
 	s.testdata = make(map[string]string)

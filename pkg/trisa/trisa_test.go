@@ -42,6 +42,14 @@ type trisaTestSuite struct {
 	echan   chan error
 }
 
+// Ensure the suite hooks match the testify interfaces; testify silently ignores hooks
+// whose names do not match exactly (e.g. SetupSubtest instead of SetupSubTest).
+var (
+	_ suite.SetupAllSuite    = (*trisaTestSuite)(nil)
+	_ suite.TearDownAllSuite = (*trisaTestSuite)(nil)
+	_ suite.BeforeTest       = (*trisaTestSuite)(nil)
+)
+
 func (s *trisaTestSuite) SetupSuite() {
 	require := s.Require()
 	logger.Discard()

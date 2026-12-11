@@ -100,6 +100,14 @@ type storeTestSuite struct {
 	store  *db.Store
 }
 
+// Ensure the suite hooks match the testify interfaces; testify silently ignores hooks
+// whose names do not match exactly (e.g. SetupSubtest instead of SetupSubTest).
+var (
+	_ suite.SetupAllSuite  = (*storeTestSuite)(nil)
+	_ suite.SetupTestSuite = (*storeTestSuite)(nil)
+	_ suite.SetupSubTest   = (*storeTestSuite)(nil)
+)
+
 func (s *storeTestSuite) SetupSuite() {
 	s.CreateDB()
 	loadAuditKeyChainFixture(s.T())
@@ -111,7 +119,7 @@ func (s *storeTestSuite) SetupTest() {
 }
 
 // Reset the DB before every subtest.
-func (s *storeTestSuite) SetupSubtest() {
+func (s *storeTestSuite) SetupSubTest() {
 	s.ResetDB()
 }
 
@@ -159,6 +167,28 @@ func (s *storeTestSuite) ResetDB() {
 
 func TestStore(t *testing.T) {
 	suite.Run(t, new(storeTestSuite))
+}
+
+// Regression test for sc-42065: the database must be reset before every subtest so
+// that subtests do not depend on changes made to the fixtures by earlier subtests.
+func (s *storeTestSuite) TestSetupSubTestResetsDB() {
+	const email = "observer@example.com"
+
+	s.Run("ModifyFixture", func() {
+		require := s.Require()
+		ctx := s.ActorContext()
+
+		user, err := s.store.RetrieveUser(ctx, email)
+		require.NoError(err, "expected the observer fixture to exist")
+
+		err = s.store.DeleteUser(ctx, user.ID, &models.ComplianceAuditLog{})
+		require.NoError(err, "expected the observer fixture to be deleted")
+	})
+
+	s.Run("FixtureRestored", func() {
+		_, err := s.store.RetrieveUser(s.ActorContext(), email)
+		s.Require().NoError(err, "expected the observer fixture to be restored by SetupSubTest")
+	})
 }
 
 //===========================================================================
