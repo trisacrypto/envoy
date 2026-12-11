@@ -80,6 +80,7 @@ func TestDaybreakConfig(t *testing.T) {
 			ClientSecret: testDaybreakClientSecret,
 			SyncInterval: 1 * time.Hour,
 			SyncJitter:   1 * time.Minute,
+			Timeout:      1 * time.Minute,
 		}
 	}
 
@@ -170,6 +171,14 @@ func TestDaybreakConfig(t *testing.T) {
 				func(c *config.DaybreakConfig) { c.SyncJitter = time.Second },
 				"invalid configuration: daybreak.sync_jitter sync jitter must be greater than one second",
 			},
+			"NoTimeout": {
+				func(c *config.DaybreakConfig) { c.Timeout = 0 },
+				"invalid configuration: daybreak.timeout timeout must be greater than zero",
+			},
+			"NegativeTimeout": {
+				func(c *config.DaybreakConfig) { c.Timeout = -1 * time.Second },
+				"invalid configuration: daybreak.timeout timeout must be greater than zero",
+			},
 		}
 
 		for name, tc := range tests {
@@ -205,11 +214,12 @@ func TestDaybreakConfig(t *testing.T) {
 
 		errs, ok := confire.ValidationErrors(conf.Validate())
 		require.True(t, ok, "expected validation errors to be returned")
-		require.Len(t, errs, 5)
+		require.Len(t, errs, 6)
 		require.EqualError(t, errs[0], "invalid configuration: daybreak.endpoint is required but not set")
 		require.EqualError(t, errs[1], "invalid configuration: daybreak.client_id is required but not set")
 		require.EqualError(t, errs[2], "invalid configuration: daybreak.client_secret is required but not set")
 		require.EqualError(t, errs[3], "invalid configuration: daybreak.sync_interval sync interval must be greater than one minute")
 		require.EqualError(t, errs[4], "invalid configuration: daybreak.sync_jitter sync jitter must be greater than one second")
+		require.EqualError(t, errs[5], "invalid configuration: daybreak.timeout timeout must be greater than zero")
 	})
 }

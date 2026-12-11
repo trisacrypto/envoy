@@ -28,6 +28,7 @@ type DaybreakConfig struct {
 	ClientSecret string        `split_words:"true" desc:"the client secret of your license key (base64 encoded without padding), required if enabled"`
 	SyncInterval time.Duration `split_words:"true" default:"1h" desc:"the interval at which to sync the Daybreak counterparties"`
 	SyncJitter   time.Duration `split_words:"true" default:"1m" desc:"the window around the interval to randomize interval timing"`
+	Timeout      time.Duration `default:"1m" desc:"the timeout for each request to the Daybreak API, increase if downloading the full dataset times out"`
 }
 
 func (c *SunriseConfig) InviteURL() *url.URL {
@@ -69,6 +70,10 @@ func (c *DaybreakConfig) Validate() (err error) {
 
 	if c.SyncJitter <= time.Second {
 		err = confire.Join(err, confire.Invalid("daybreak", "sync_jitter", "sync jitter must be greater than one second"))
+	}
+
+	if c.Timeout <= 0 {
+		err = confire.Join(err, confire.Invalid("daybreak", "timeout", "timeout must be greater than zero"))
 	}
 
 	return err

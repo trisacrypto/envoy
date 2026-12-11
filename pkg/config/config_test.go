@@ -88,6 +88,7 @@ var testEnv = contest.Env{
 	"TRISA_DAYBREAK_CLIENT_SECRET":           testDaybreakClientSecret,
 	"TRISA_DAYBREAK_SYNC_INTERVAL":           "15m",
 	"TRISA_DAYBREAK_SYNC_JITTER":             "30s",
+	"TRISA_DAYBREAK_TIMEOUT":                 "2m",
 	"TRISA_EMAIL_SENDER":                     "Envoy Testing <envoy@example.com>",
 	"TRISA_EMAIL_SENDER_NAME":                "Envoy Testing",
 	"TRISA_EMAIL_SUPPORT_EMAIL":              "support@example.com",
@@ -203,6 +204,7 @@ var validConfig = config.Config{
 		ClientSecret: testDaybreakClientSecret,
 		SyncInterval: 15 * time.Minute,
 		SyncJitter:   30 * time.Second,
+		Timeout:      2 * time.Minute,
 	},
 	Email: emails.Config{
 		Sender:          "Envoy Testing <envoy@example.com>",
@@ -311,6 +313,7 @@ var defaultConfig = config.Config{
 		Endpoint:     "https://daybreaks.directory",
 		SyncInterval: 1 * time.Hour,
 		SyncJitter:   1 * time.Minute,
+		Timeout:      1 * time.Minute,
 	},
 	Email: emails.Config{
 		SMTP: emails.SMTPConfig{
