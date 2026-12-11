@@ -2,6 +2,7 @@ package models
 
 import (
 	"database/sql"
+	"strings"
 	"time"
 
 	"github.com/trisacrypto/envoy/pkg/store/errors"
@@ -122,6 +123,12 @@ func (u *User) ScanSummary(scanner Scanner) error {
 		&u.Created,
 		&u.Modified,
 	)
+}
+
+// NormalizeEmail trims whitespace and lowercases an email address. User emails are
+// always stored normalized and are compared case-insensitively in the database.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
 }
 
 func (u *User) Params() []any {

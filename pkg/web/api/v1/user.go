@@ -137,7 +137,7 @@ func (u *User) Model() (model *models.User, err error) {
 // NormalizeEmail trims whitespace and lowercases an email address so that user emails
 // are stored and compared case-insensitively.
 func NormalizeEmail(email string) string {
-	return strings.ToLower(strings.TrimSpace(email))
+	return models.NormalizeEmail(email)
 }
 
 // ValidEmail returns true if the email is a bare RFC 5322 address (e.g. user@example.com).

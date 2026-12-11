@@ -329,3 +329,19 @@ func TestResetPasswordLinkScan(t *testing.T) {
 		mockScanner.AssertScanned(t, len(data)-1) // will not scan Signature
 	})
 }
+
+func TestNormalizeEmail(t *testing.T) {
+	testCases := []struct {
+		in       string
+		expected string
+	}{
+		{"jane@example.com", "jane@example.com"},
+		{"Jane.Doe@Example.COM", "jane.doe@example.com"},
+		{"  JANE@example.com\t", "jane@example.com"},
+		{"   ", ""},
+	}
+
+	for i, tc := range testCases {
+		require.Equal(t, tc.expected, models.NormalizeEmail(tc.in), "test case %d failed", i)
+	}
+}

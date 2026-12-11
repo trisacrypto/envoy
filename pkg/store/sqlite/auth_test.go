@@ -977,3 +977,71 @@ func (s *storeTestSuite) TestDeleteResetPasswordLink() {
 		require.Equal(errors.ErrNotFound, err, "expected ErrNotFound")
 	})
 }
+
+func (s *storeTestSuite) TestRetrieveUser_CaseInsensitiveEmail() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	for _, email := range []string{"admin@example.com", "ADMIN@Example.com", "  Admin@EXAMPLE.COM\t"} {
+		user, err := s.store.RetrieveUser(ctx, email)
+		require.NoError(err, "expected to retrieve user by email %q", email)
+		require.Equal("admin@example.com", user.Email, "expected lookup by %q to return the admin user", email)
+	}
+}
+
+func (s *storeTestSuite) TestCreateUser_NormalizesEmail() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user := mock.GetSampleUser(true)
+	user.ID = ulid.Zero
+	user.Email = "  New.User@Example.COM "
+
+	err := s.store.CreateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.NoError(err, "expected no error creating user")
+	require.Equal("new.user@example.com", user.Email, "expected email to be normalized on the model")
+
+	cmp, err := s.store.RetrieveUser(ctx, user.ID)
+	require.NoError(err, "expected no error retrieving user")
+	require.Equal("new.user@example.com", cmp.Email, "expected email to be stored normalized")
+}
+
+func (s *storeTestSuite) TestCreateUser_FailureDuplicateEmail() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user := mock.GetSampleUser(true)
+	user.ID = ulid.Zero
+	user.Email = "Admin@Example.COM"
+
+	err := s.store.CreateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.ErrorIs(err, errors.ErrAlreadyExists, "expected duplicate email to be rejected regardless of case")
+}
+
+func (s *storeTestSuite) TestUpdateUser_NormalizesEmail() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected no error retrieving user")
+
+	user.Email = " Updated.Admin@Example.COM "
+	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.NoError(err, "expected no error updating user")
+
+	cmp, err := s.store.RetrieveUser(ctx, user.ID)
+	require.NoError(err, "expected no error retrieving user")
+	require.Equal("updated.admin@example.com", cmp.Email, "expected email to be stored normalized")
+}
+
+func (s *storeTestSuite) TestUpdateUser_FailureDuplicateEmail() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected no error retrieving user")
+
+	user.Email = "COMPLIANCE@Example.com"
+	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.ErrorIs(err, errors.ErrAlreadyExists, "expected duplicate email to be rejected regardless of case")
+}

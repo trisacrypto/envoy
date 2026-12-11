@@ -109,6 +109,7 @@ func (t *Tx) CreateUser(user *models.User, auditLog *models.ComplianceAuditLog) 
 	}
 
 	user.ID = ulid.MakeSecure()
+	user.Email = models.NormalizeEmail(user.Email)
 	user.Created = time.Now()
 	user.Modified = user.Created
 
@@ -142,7 +143,7 @@ func (t *Tx) CreateUser(user *models.User, auditLog *models.ComplianceAuditLog) 
 
 const (
 	retrieveUserByIDSQL    = "SELECT * FROM users WHERE id=:id"
-	retrieveUserByEmailSQL = "SELECT * FROM users WHERE email=:email"
+	retrieveUserByEmailSQL = "SELECT * FROM users WHERE email=:email COLLATE NOCASE"
 )
 
 func (s *Store) RetrieveUser(ctx context.Context, emailOrUserID any) (user *models.User, err error) {
@@ -174,7 +175,7 @@ func (t *Tx) RetrieveUser(emailOrUserID any) (user *models.User, err error) {
 		param = sql.Named("id", t)
 	case string:
 		query = retrieveUserByEmailSQL
-		param = sql.Named("email", t)
+		param = sql.Named("email", models.NormalizeEmail(t))
 	default:
 		return nil, fmt.Errorf("unknown type %T for email or user id", t)
 	}
@@ -221,6 +222,7 @@ func (s *Store) UpdateUser(ctx context.Context, user *models.User, auditLog *mod
 }
 
 func (t *Tx) UpdateUser(user *models.User, auditLog *models.ComplianceAuditLog) (err error) {
+	user.Email = models.NormalizeEmail(user.Email)
 	user.Modified = time.Now()
 
 	var result sql.Result

@@ -98,6 +98,6 @@ func TestUserModelNormalizesEmail(t *testing.T) {
 }
 
 func TestNormalizeEmail(t *testing.T) {
-	require.Equal(t, "jane@example.com", api.NormalizeEmail("  Jane@Example.com  "))
-	require.Equal(t, "", api.NormalizeEmail("   "))
+	require.Equal(t, "jane@example.com", api.NormalizeEmail("  Jane@Example.com  "), "expected email to be trimmed and lowercased")
+	require.Equal(t, "", api.NormalizeEmail("   "), "expected whitespace-only email to normalize to empty string")
 }
