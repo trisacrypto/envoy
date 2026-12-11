@@ -266,13 +266,22 @@ type webTestSuite struct {
 	tsrv  *httptest.Server
 }
 
+// Ensure the suite hooks match the testify interfaces; testify silently ignores hooks
+// whose names do not match exactly (e.g. SetupSubtest instead of SetupSubTest).
+var (
+	_ suite.SetupAllSuite    = (*webTestSuite)(nil)
+	_ suite.TearDownAllSuite = (*webTestSuite)(nil)
+	_ suite.SetupTestSuite   = (*webTestSuite)(nil)
+	_ suite.SetupSubTest     = (*webTestSuite)(nil)
+)
+
 // Sets up a web test suite by creating a web.Server from mock components
 func (w *webTestSuite) SetupSuite() {
 	w.CreateAPIServer()
 }
 
 // Shuts down the test servers gracefully
-func (w *webTestSuite) TeardownSuite() {
+func (w *webTestSuite) TearDownSuite() {
 	w.tsrv.Close()
 	w.s.Shutdown()
 }
