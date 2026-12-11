@@ -281,9 +281,9 @@ func TestWebhookConfig(t *testing.T) {
 			},
 			"MTLSPoolOnly": {
 				config.WebhookConfig{
-					URL:        "https://example.com/callback",
-					UseMTLS:    true,
-					MTLSConfig: config.MTLSConfig{Pool: "fixtures/certs/webhook/pool.pem"},
+					URL:     "https://example.com/callback",
+					UseMTLS: true,
+					Pool:    "fixtures/certs/webhook/pool.pem",
 				},
 				"invalid configuration: webhook.certs certificates are required when use mtls is specified",
 			},

@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v4"
 	dirapi "github.com/trisacrypto/directory/pkg/bff/api/v1"
 
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
@@ -129,7 +128,7 @@ func (w *webTestSuite) TestUpdateUser() {
 			}
 
 			user := &models.User{
-				Model:     models.Model{ID: userID, Created: created, Modified: lastLogin},
+				ID: userID, Created: created, Modified: lastLogin,
 				Name:      sql.NullString{String: "Jane Smith", Valid: true},
 				Email:     "jane.smith@example.com",
 				Password:  "$argon2id$derived-key",
@@ -268,7 +267,7 @@ func (w *webTestSuite) existingUserTx(userID ulid.ULID, role *models.Role) *mock
 		}
 
 		user := &models.User{
-			Model: models.Model{ID: userID, Created: time.Now().Add(-24 * time.Hour)},
+			ID: userID, Created: time.Now().Add(-24 * time.Hour),
 			Name:  sql.NullString{String: "Jane Smith", Valid: true},
 			Email: "jane.smith@example.com",
 		}
@@ -447,9 +446,9 @@ func (w *webTestSuite) doUsersRequest(method, path, body string, permissions []s
 
 	if permissions != nil {
 		access, _, err := w.s.Issuer().CreateTokens(&auth.Claims{
-			ClientID:         "webTestSuite",
-			Permissions:      permissions,
-			RegisteredClaims: jwt.RegisteredClaims{Subject: "k" + ulid.MakeSecure().String()},
+			ClientID:    "webTestSuite",
+			Permissions: permissions,
+			Subject:     "k" + ulid.MakeSecure().String(),
 		})
 		require.NoError(err, "could not create access token")
 		req.Header.Set("Authorization", "Bearer "+access)

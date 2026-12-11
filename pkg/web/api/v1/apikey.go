@@ -18,8 +18,8 @@ type APIKey struct {
 	Secret      string     `json:"client_secret,omitempty"`
 	LastSeen    *time.Time `json:"last_seen,omitempty"`
 	Permissions []string   `json:"permissions"`
-	Created     time.Time  `json:"created,omitempty"`
-	Modified    time.Time  `json:"modified,omitempty"`
+	Created     time.Time  `json:"created"`
+	Modified    time.Time  `json:"modified"`
 }
 
 type APIKeyList struct {
@@ -105,11 +105,9 @@ func (k *APIKey) Validate(create bool) (err error) {
 
 func (k *APIKey) Model() (model *models.APIKey, err error) {
 	model = &models.APIKey{
-		Model: models.Model{
-			ID:       k.ID,
-			Created:  k.Created,
-			Modified: k.Modified,
-		},
+		ID:          k.ID,
+		Created:     k.Created,
+		Modified:    k.Modified,
 		Description: sql.NullString{String: k.Description, Valid: k.Description != ""},
 		ClientID:    k.ClientID,
 	}

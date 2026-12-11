@@ -209,7 +209,7 @@ func TestDetectEncoding(t *testing.T) {
 	}
 
 	t.Run("Std", func(t *testing.T) {
-		for i := 0; i < 64; i++ {
+		for range 64 {
 			q := &api.EncodingQuery{}
 			data := base64.StdEncoding.EncodeToString(datagen())
 			require.Equal(t, "base64", q.DetectEncoding(data))
@@ -217,7 +217,7 @@ func TestDetectEncoding(t *testing.T) {
 	})
 
 	t.Run("URL", func(t *testing.T) {
-		for i := 0; i < 64; i++ {
+		for range 64 {
 			q := &api.EncodingQuery{}
 			data := base64.URLEncoding.EncodeToString(datagen())
 			require.Equal(t, "base64", q.DetectEncoding(data))

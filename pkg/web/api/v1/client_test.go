@@ -17,8 +17,8 @@ import (
 
 var (
 	ctx     = context.Background()
-	page    = &api.TransactionListQuery{PageQuery: api.PageQuery{PageSize: 50}}
-	success = map[string]interface{}{"success": true}
+	page    = &api.TransactionListQuery{PageSize: 50}
+	success = map[string]any{"success": true}
 )
 
 func TestStatus(t *testing.T) {
@@ -173,7 +173,7 @@ type testServerConfig struct {
 	expectedMethod string
 	expectedPath   string
 	statusCode     int
-	fixture        interface{}
+	fixture        any
 }
 
 func testServer(t *testing.T, conf *testServerConfig) (*httptest.Server, api.Client) {
@@ -205,7 +205,7 @@ func testServer(t *testing.T, conf *testServerConfig) (*httptest.Server, api.Cli
 	return ts, client
 }
 
-func loadFixture(path string, v interface{}) (err error) {
+func loadFixture(path string, v any) (err error) {
 	var f *os.File
 	if f, err = os.Open(path); err != nil {
 		return err

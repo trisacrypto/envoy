@@ -32,8 +32,8 @@ func NewMock(info *Info) (Peer, error) {
 	}
 
 	peer := &MockPeer{
-		TRISAPeer: TRISAPeer{info: *info},
-		bufnet:    bufconn.New(),
+		info:   *info,
+		bufnet: bufconn.New(),
 	}
 
 	peer.mock = mock.New(peer.bufnet)

@@ -151,11 +151,11 @@ func (r *Render) FuncMap() template.FuncMap {
 			"rfc3339": func(t time.Time) string {
 				return t.Format(time.RFC3339)
 			},
-			"dict": func(values ...interface{}) (map[string]interface{}, error) {
+			"dict": func(values ...any) (map[string]any, error) {
 				if len(values)%2 != 0 {
 					return nil, errors.New("invalid dict call")
 				}
-				dict := make(map[string]interface{}, len(values)/2)
+				dict := make(map[string]any, len(values)/2)
 				for i := 0; i < len(values); i += 2 {
 					key, ok := values[i].(string)
 					if !ok {
@@ -170,11 +170,11 @@ func (r *Render) FuncMap() template.FuncMap {
 				if len(code) != 2 {
 					return ""
 				}
-				emoji := ""
+				var emoji strings.Builder
 				for _, r := range code {
-					emoji += string(r + 0x1F1A5)
+					emoji.WriteString(string(r + 0x1F1A5))
 				}
-				return emoji
+				return emoji.String()
 			},
 			"country": func(code string) string {
 				if country, err := iso3166.Find(code); err == nil {

@@ -11,7 +11,7 @@ import (
 func TestParseDirection(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Direction
 		}{
 			{"", enum.DirectionUnknown},
@@ -42,7 +42,7 @@ func TestParseDirection(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"foo", "invalid direction: \"foo\""},
@@ -114,7 +114,7 @@ func TestDirectionJSON(t *testing.T) {
 
 func TestDirectionScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Direction
 	}{
 		{nil, enum.DirectionUnknown},

@@ -24,18 +24,16 @@ type TRPPacket struct {
 	info       *trp.Info
 	mtls       *tls.ConnectionState
 	payload    *trisa.Payload
-	message    interface{}
+	message    any
 	envelopeID uuid.UUID
 }
 
 func ReceiveTRPInquiry(inquiry *trp.Inquiry, mtls *tls.ConnectionState) (packet *TRPPacket, err error) {
 	packet = &TRPPacket{
-		Packet: Packet{
-			In:      &Incoming{},
-			Out:     &Outgoing{},
-			request: enum.DirectionIncoming,
-			reply:   enum.DirectionOutgoing,
-		},
+		In:      &Incoming{},
+		Out:     &Outgoing{},
+		request: enum.DirectionIncoming,
+		reply:   enum.DirectionOutgoing,
 		info:    inquiry.Info,
 		mtls:    mtls,
 		message: inquiry,

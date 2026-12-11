@@ -52,12 +52,10 @@ func SendSunrise(envelopeID uuid.UUID, payload *trisa.Payload) (packet *SunriseP
 
 func ReceiveSunriseAccept(envelopeID uuid.UUID, payload *trisa.Payload) (packet *SunrisePacket, err error) {
 	packet = &SunrisePacket{
-		Packet: Packet{
-			In:      &Incoming{},
-			Out:     &Outgoing{},
-			request: enum.DirectionIncoming,
-			reply:   enum.DirectionOutgoing,
-		},
+		In:      &Incoming{},
+		Out:     &Outgoing{},
+		request: enum.DirectionIncoming,
+		reply:   enum.DirectionOutgoing,
 	}
 
 	// Add parent to submessages
@@ -83,12 +81,10 @@ func ReceiveSunriseAccept(envelopeID uuid.UUID, payload *trisa.Payload) (packet 
 
 func ReceiveSunriseReject(envelopeID uuid.UUID, reject *trisa.Error) (packet *SunrisePacket, err error) {
 	packet = &SunrisePacket{
-		Packet: Packet{
-			In:      &Incoming{},
-			Out:     &Outgoing{},
-			request: enum.DirectionIncoming,
-			reply:   enum.DirectionOutgoing,
-		},
+		In:      &Incoming{},
+		Out:     &Outgoing{},
+		request: enum.DirectionIncoming,
+		reply:   enum.DirectionOutgoing,
 	}
 
 	// Add parent to submessages

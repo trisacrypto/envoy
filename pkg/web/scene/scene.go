@@ -7,6 +7,7 @@ package scene
 
 import (
 	"encoding/hex"
+	"maps"
 	"net/mail"
 
 	"github.com/gin-gonic/gin"
@@ -65,7 +66,7 @@ const (
 	DefaultLogoURI = "/static/img/envoy-logo.webp"
 )
 
-type Scene map[string]interface{}
+type Scene map[string]any
 
 func New(c *gin.Context) Scene {
 	if c == nil {
@@ -116,13 +117,11 @@ func New(c *gin.Context) Scene {
 }
 
 func (s Scene) Update(o Scene) Scene {
-	for key, val := range o {
-		s[key] = val
-	}
+	maps.Copy(s, o)
 	return s
 }
 
-func (s Scene) WithAPIData(data interface{}) Scene {
+func (s Scene) WithAPIData(data any) Scene {
 	s[APIData] = data
 	return s
 }
@@ -132,7 +131,7 @@ func (s Scene) WithParent(parent ulid.ULID) Scene {
 	return s
 }
 
-func (s Scene) With(key string, val interface{}) Scene {
+func (s Scene) With(key string, val any) Scene {
 	s[key] = val
 	return s
 }

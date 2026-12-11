@@ -183,7 +183,7 @@ func (o *Outgoing) reseal(storageKey keys.PublicKey, sec crypto.Crypto) (err err
 
 	// Create a cipher to seal the new storage keys
 	var (
-		pubkey interface{}
+		pubkey any
 		seal   crypto.Cipher
 	)
 

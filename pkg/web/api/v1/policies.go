@@ -27,8 +27,8 @@ type TransferPolicy struct {
 	Action     *Action      `json:"action,omitempty"`     // action to take when the policy matches a transfer
 	MatchCount int64        `json:"count,omitempty"`      // number of transfers that match this policy
 	Enabled    bool         `json:"enabled"`
-	Created    time.Time    `json:"created,omitempty"`
-	Modified   time.Time    `json:"modified,omitempty"`
+	Created    time.Time    `json:"created"`
+	Modified   time.Time    `json:"modified"`
 }
 
 type Condition struct {

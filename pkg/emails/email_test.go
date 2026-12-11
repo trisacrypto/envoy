@@ -22,7 +22,7 @@ func TestEmailValidate(t *testing.T) {
 				[]string{"test@example.com"},
 				"This is a test email",
 				"test",
-				map[string]interface{}{"count": 4},
+				map[string]any{"count": 4},
 			},
 		}
 

@@ -14,13 +14,13 @@ type Email struct {
 	To       []string
 	Subject  string
 	Template string
-	Data     interface{}
+	Data     any
 }
 
 // New creates a new email template with the currently configured sender attached. If
 // the sender is not configured, then it is left empty; otherwise if the module has
 // been configured and there is no sender, an error is returned.
-func New(recipient, subject, template string, data interface{}) (*Email, error) {
+func New(recipient, subject, template string, data any) (*Email, error) {
 	msg := &Email{
 		To:       []string{recipient},
 		Subject:  subject,

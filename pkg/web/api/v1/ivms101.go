@@ -11,7 +11,7 @@ import (
 )
 
 // Find the index in the name identifiers of the legal name of either a legal or natural person.
-func FindLegalName(person interface{}) int {
+func FindLegalName(person any) int {
 	switch p := person.(type) {
 	case *ivms101.Person:
 		if np := p.GetNaturalPerson(); np != nil {
@@ -54,7 +54,7 @@ func FindLegalName(person interface{}) int {
 
 // Find primary geographic address of a person in the IVMS101 dataset; the address is
 // returned as a series of address lines to simplify the representation.
-func FindPrimaryAddress(person interface{}) *ivms101.Address {
+func FindPrimaryAddress(person any) *ivms101.Address {
 	switch p := person.(type) {
 	case *ivms101.Person:
 		if np := p.GetNaturalPerson(); np != nil {

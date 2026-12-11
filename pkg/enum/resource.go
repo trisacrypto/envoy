@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -44,7 +45,7 @@ var resourceNames = [10]string{
 }
 
 // Returns true if the provided resource is valid (e.g. parseable), false otherwise.
-func ValidResource(t interface{}) bool {
+func ValidResource(t any) bool {
 	if r, err := ParseResource(t); err != nil || r >= resourceTerminator {
 		return false
 	}
@@ -53,23 +54,21 @@ func ValidResource(t interface{}) bool {
 
 // Returns true if the resource is equal to one of the target resources. Any parse
 // errors for the resource are returned.
-func CheckResource(t interface{}, targets ...Resource) (_ bool, err error) {
+func CheckResource(t any, targets ...Resource) (_ bool, err error) {
 	var r Resource
 	if r, err = ParseResource(t); err != nil {
 		return false, err
 	}
 
-	for _, target := range targets {
-		if r == target {
-			return true, nil
-		}
+	if slices.Contains(targets, r) {
+		return true, nil
 	}
 
 	return false, nil
 }
 
 // Parse the resource from the provided value.
-func ParseResource(t interface{}) (Resource, error) {
+func ParseResource(t any) (Resource, error) {
 	switch t := t.(type) {
 	case string:
 		t = strings.ToLower(t)
@@ -123,7 +122,7 @@ func (r *Resource) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (r *Resource) Scan(src interface{}) (err error) {
+func (r *Resource) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

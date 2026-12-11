@@ -55,25 +55,25 @@ func TestTravelAddressFactory(t *testing.T) {
 			{
 				"trisa.example.com",
 				"",
-				&models.Account{Model: models.Model{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")}},
+				&models.Account{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")},
 				"ta2a5jNFZT9286et5Y12gwsJMMxv57x3vPDuvG9yqwW4yaaH9f2Pw11erHvbJ1ce1aUB6i1vpA7UuBxkiWbE7R",
 			},
 			{
 				"trisa.example.com",
 				"trisa",
-				&models.Account{Model: models.Model{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")}},
+				&models.Account{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")},
 				"ta2ih14ZfMmba1ZK3succR82cUAXXj8hii4qWV5fUzVCgRxQPXWnWVHX9v9tdd5ZbiG7VA8o2R2ZjKykGbyzCsJD1jcr5X7KzFgsp",
 			},
 			{
 				"trisa.example.com",
 				"trp",
-				&models.Account{Model: models.Model{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")}},
+				&models.Account{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")},
 				"ta67o1xnBN1WpmRuBPrkG9XPyPxxFz7c1o61p8HUa2Mpz6Ch14nfqW9XfmRmyq4tzdhokxNepmVdZWvYzYmdBchoCsss5jr7At",
 			},
 			{
 				"trisa.example.com",
 				"trisa",
-				&models.CryptoAddress{Model: models.Model{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")}},
+				&models.CryptoAddress{ID: ulid.MustParse("01HV5F21BJ1APPMSMM84J919M4")},
 				"taPaz7FCQjjGdq6uJstZwrdAPvNNCZMCHRsyXqiKuSdcYu18HvZNZbZV2aiieqzM4zo3zx1TAF8VuFbC5FasAQPiPxTa3GWsjT7",
 			},
 			{

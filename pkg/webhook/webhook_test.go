@@ -360,7 +360,7 @@ func loadReply(name string) (rep *webhook.Reply, err error) {
 	return rep, nil
 }
 
-func loadFixture(path string, v interface{}) (err error) {
+func loadFixture(path string, v any) (err error) {
 	var f *os.File
 	if f, err = os.Open(path); err != nil {
 		return err

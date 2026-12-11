@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
 	dirapi "github.com/trisacrypto/directory/pkg/bff/api/v1"
@@ -310,13 +309,11 @@ func (w *webTestSuite) CreateAPIServer() {
 
 	// Setup the mock trisa network
 	network, err := network.NewMocked(&config.TRISAConfig{
-		Maintenance: false,
-		Enabled:     true,
-		BindAddr:    "bufnet",
-		MTLSConfig: config.MTLSConfig{
-			Certs: "../trisa/testdata/certs/alice.vaspbot.com.pem",
-			Pool:  "../trisa/testdata/certs/trisatest.dev.pem",
-		},
+		Maintenance:         false,
+		Enabled:             true,
+		BindAddr:            "bufnet",
+		Certs:               "../trisa/testdata/certs/alice.vaspbot.com.pem",
+		Pool:                "../trisa/testdata/certs/trisatest.dev.pem",
 		KeyExchangeCacheTTL: 60 * time.Second,
 		Directory: config.DirectoryConfig{
 			Insecure:        true,
@@ -397,10 +394,8 @@ func (w *webTestSuite) ClientWithPermissions(permissions []string) api.Client {
 	access, _, err := w.s.Issuer().CreateTokens(&auth.Claims{
 		ClientID:    "webTestSuite",
 		Permissions: permissions,
-		RegisteredClaims: jwt.RegisteredClaims{
-			// API key subject; will be the actor metadata for audit logging
-			Subject: "k" + ulid.MakeSecure().String(),
-		},
+		// API key subject; will be the actor metadata for audit logging
+		Subject: "k" + ulid.MakeSecure().String(),
 	})
 	if err != nil {
 		panic(err)

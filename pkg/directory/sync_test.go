@@ -81,7 +81,7 @@ func TestStartStop(t *testing.T) {
 		require.NoError(t, sync.Stop(), "calling stop should do nothing when not enabled")
 
 		// Multiple calls to Run and Stop should do nothing
-		for i := 0; i < 4; i++ {
+		for range 4 {
 			require.NoError(t, sync.Run(), "expected no error trying to start a disabled dss")
 			require.NoError(t, sync.Stop(), "expected no error trying to stop a disabled dss")
 		}

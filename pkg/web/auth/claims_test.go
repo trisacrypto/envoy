@@ -9,7 +9,6 @@ import (
 	"github.com/trisacrypto/envoy/pkg/store/models"
 	. "github.com/trisacrypto/envoy/pkg/web/auth"
 
-	jwt "github.com/golang-jwt/jwt/v4"
 	"github.com/stretchr/testify/require"
 	"go.rtnl.ai/ulid"
 )
@@ -24,9 +23,7 @@ func TestNewClaims(t *testing.T) {
 
 	t.Run("User", func(t *testing.T) {
 		model := &models.User{
-			Model: models.Model{
-				ID: ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
-			},
+			ID:     ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
 			Name:   sql.NullString{Valid: true, String: "Carlos Hanger"},
 			Email:  "carlos@example.com",
 			RoleID: 2,
@@ -35,9 +32,7 @@ func TestNewClaims(t *testing.T) {
 		model.SetPermissions([]string{"foo:manage", "foo:view", "foo:delete", "bar:view"})
 
 		expected := &Claims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Subject: "u01HVEH4E88XMYDXFAE4Y48CE9F",
-			},
+			Subject:      "u01HVEH4E88XMYDXFAE4Y48CE9F",
 			Name:         "Carlos Hanger",
 			Email:        "carlos@example.com",
 			Gravatar:     "https://www.gravatar.com/avatar/9f57a0b8bcfd77585fa2fd171455054e?d=mp&r=pg&s=80",
@@ -53,17 +48,13 @@ func TestNewClaims(t *testing.T) {
 
 	t.Run("APIKey", func(t *testing.T) {
 		model := &models.APIKey{
-			Model: models.Model{
-				ID: ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
-			},
+			ID:       ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
 			ClientID: "abc1234",
 		}
 		model.SetPermissions([]string{"foo:manage", "foo:view", "foo:delete", "bar:view"})
 
 		expected := &Claims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Subject: "k01HVEH4E88XMYDXFAE4Y48CE9F",
-			},
+			Subject:     "k01HVEH4E88XMYDXFAE4Y48CE9F",
 			ClientID:    "abc1234",
 			Permissions: []string{"foo:manage", "foo:view", "foo:delete", "bar:view"},
 		}
@@ -87,9 +78,7 @@ func TestNewClaimsWithOrganization(t *testing.T) {
 
 	t.Run("User", func(t *testing.T) {
 		model := &models.User{
-			Model: models.Model{
-				ID: ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
-			},
+			ID:     ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
 			Name:   sql.NullString{Valid: true, String: "Laura Dewilder"},
 			Email:  "laura@example.com",
 			RoleID: 3,
@@ -98,9 +87,7 @@ func TestNewClaimsWithOrganization(t *testing.T) {
 		model.SetPermissions([]string{"foo:view", "bar:view"})
 
 		expected := &Claims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Subject: "u01HVEH4E88XMYDXFAE4Y48CE9F",
-			},
+			Subject:      "u01HVEH4E88XMYDXFAE4Y48CE9F",
 			Name:         "Laura Dewilder",
 			Email:        "laura@example.com",
 			Gravatar:     "https://www.gravatar.com/avatar/1d9fdac54add801f681bea83c05b13fb?d=mp&r=pg&s=80",
@@ -116,9 +103,7 @@ func TestNewClaimsWithOrganization(t *testing.T) {
 
 	t.Run("APIKey", func(t *testing.T) {
 		model := &models.APIKey{
-			Model: models.Model{
-				ID: ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
-			},
+			ID:       ulid.MustParse("01HVEH4E88XMYDXFAE4Y48CE9F"),
 			ClientID: "abc1234",
 		}
 

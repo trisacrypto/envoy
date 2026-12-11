@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/trisacrypto/envoy/pkg/store/models"
@@ -100,12 +101,7 @@ func (c Claims) SubjectType() SubjectType {
 }
 
 func (c Claims) HasPermission(required string) bool {
-	for _, permisison := range c.Permissions {
-		if permisison == required {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(c.Permissions, required)
 }
 
 func (c Claims) HasAllPermissions(required ...string) bool {

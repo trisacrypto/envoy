@@ -118,7 +118,7 @@ func loadVASPFixture(path string) (vasps []*members.VASPMember, err error) {
 		return nil, err
 	}
 
-	items := make([]interface{}, 0)
+	items := make([]any, 0)
 	if err = json.Unmarshal(data, &items); err != nil {
 		return nil, err
 	}

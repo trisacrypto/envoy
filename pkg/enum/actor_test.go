@@ -11,7 +11,7 @@ import (
 func TestParseActor(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Actor
 		}{
 			{"", enum.ActorUnknown},
@@ -49,7 +49,7 @@ func TestParseActor(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"aloha", "invalid actor: \"aloha\""},
@@ -108,7 +108,7 @@ func TestActorJSON(t *testing.T) {
 
 func TestActorScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Actor
 	}{
 		{nil, enum.ActorUnknown},

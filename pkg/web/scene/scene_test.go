@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v4"
 	"github.com/stretchr/testify/require"
 	"github.com/trisacrypto/envoy/pkg"
 	"github.com/trisacrypto/envoy/pkg/config"
@@ -187,9 +186,7 @@ func CreateContext() *gin.Context {
 func CreateUserContext(claims *auth.Claims) *gin.Context {
 	if claims == nil {
 		claims = &auth.Claims{
-			RegisteredClaims: jwt.RegisteredClaims{
-				Subject: "u01HVEH4E88XMYDXFAE4Y48CE9F",
-			},
+			Subject:     "u01HVEH4E88XMYDXFAE4Y48CE9F",
 			Name:        "Carlos Hanger",
 			Email:       "carlos@example.com",
 			Gravatar:    "",

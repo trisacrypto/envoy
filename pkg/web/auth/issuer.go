@@ -146,15 +146,13 @@ func (tm *ClaimsIssuer) CreateRefreshToken(accessToken *jwt.Token) (_ *jwt.Token
 	audience := append(accessClaims.Audience, tm.RefreshAudience())
 
 	claims := &Claims{
-		RegisteredClaims: jwt.RegisteredClaims{
-			ID:        accessClaims.ID,
-			Audience:  audience,
-			Issuer:    accessClaims.Issuer,
-			Subject:   accessClaims.Subject,
-			IssuedAt:  accessClaims.IssuedAt,
-			NotBefore: jwt.NewNumericDate(accessClaims.ExpiresAt.Add(tm.conf.TokenOverlap)),
-			ExpiresAt: jwt.NewNumericDate(accessClaims.IssuedAt.Add(tm.conf.RefreshTokenTTL)),
-		},
+		ID:        accessClaims.ID,
+		Audience:  audience,
+		Issuer:    accessClaims.Issuer,
+		Subject:   accessClaims.Subject,
+		IssuedAt:  accessClaims.IssuedAt,
+		NotBefore: jwt.NewNumericDate(accessClaims.ExpiresAt.Add(tm.conf.TokenOverlap)),
+		ExpiresAt: jwt.NewNumericDate(accessClaims.IssuedAt.Add(tm.conf.RefreshTokenTTL)),
 	}
 
 	return jwt.NewWithClaims(signingMethod, claims), nil
@@ -211,7 +209,7 @@ func (tm *ClaimsIssuer) RefreshAudience() string {
 // keyFunc is an jwt.KeyFunc that selects the RSA public key from the list of managed
 // internal keys based on the kid in the token header. If the kid does not exist an
 // error is returned and the token will not be able to be verified.
-func (tm *ClaimsIssuer) keyFunc(token *jwt.Token) (key interface{}, err error) {
+func (tm *ClaimsIssuer) keyFunc(token *jwt.Token) (key any, err error) {
 	// Per JWT security notice: do not forget to validate alg is expected
 	if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
 		return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])

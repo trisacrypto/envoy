@@ -25,7 +25,7 @@ var directionNames map[string]Direction = map[string]Direction{
 	"any":      DirectionAny,
 }
 
-func ParseDirection(s interface{}) (Direction, error) {
+func ParseDirection(s any) (Direction, error) {
 	switch s := s.(type) {
 	case string:
 		s = strings.ToLower(s)
@@ -94,7 +94,7 @@ func (d *Direction) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (d *Direction) Scan(src interface{}) (err error) {
+func (d *Direction) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

@@ -217,7 +217,7 @@ func (s *Store) UpdateSunriseStatus(ctx context.Context, txID uuid.UUID, status 
 
 func (t *Tx) UpdateSunriseStatus(txID uuid.UUID, status enum.Status, auditLog *models.ComplianceAuditLog) (err error) {
 	modified := time.Now()
-	params := []interface{}{
+	params := []any{
 		sql.Named("status", status),
 		sql.Named("modified", modified),
 		sql.Named("envelopeID", txID),

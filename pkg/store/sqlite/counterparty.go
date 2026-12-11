@@ -382,7 +382,7 @@ func (t *Tx) ListCounterpartyTransfers(counterpartyID ulid.ULID, page *models.Tr
 	}
 
 	query := listCounterpartyTxnsSQL
-	params := []interface{}{
+	params := []any{
 		sql.Named("counterpartyID", counterpartyID),
 		sql.Named("archives", page.Archives),
 	}

@@ -11,7 +11,7 @@ import (
 func TestParseAction(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Action
 		}{
 			{"", enum.ActionUnknown},
@@ -42,7 +42,7 @@ func TestParseAction(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"aloha", "invalid action: \"aloha\""},
@@ -97,7 +97,7 @@ func TestActionJSON(t *testing.T) {
 
 func TestActionScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Action
 	}{
 		{nil, enum.ActionUnknown},
