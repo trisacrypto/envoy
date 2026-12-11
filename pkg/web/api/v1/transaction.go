@@ -89,7 +89,7 @@ type Envelope struct {
 	TRP                *generic.TRP             `json:"trp,omitempty"`
 	SentAt             *time.Time               `json:"sent_at"`
 	ReceivedAt         *time.Time               `json:"received_at,omitempty"`
-	Timestamp          time.Time                `json:"timestamp,omitempty"`
+	Timestamp          time.Time                `json:"timestamp"`
 	PublicKeySignature string                   `json:"public_key_signature,omitempty"`
 	TransferState      string                   `json:"transfer_state,omitempty"`
 	SecureEnvelope     *SecureEnvelope          `json:"secure_envelope,omitempty"`
@@ -174,9 +174,7 @@ func NewTransaction(model *models.Transaction) (*Transaction, error) {
 func NewTransactionList(page *models.TransactionPage) (out *TransactionsList, err error) {
 	out = &TransactionsList{
 		Page: &TransactionListQuery{
-			PageQuery: PageQuery{
-				PageSize: int(page.Page.PageSize),
-			},
+			PageSize:     int(page.Page.PageSize),
 			Status:       page.Page.Status,
 			VirtualAsset: page.Page.VirtualAsset,
 			Archives:     page.Page.Archives,
@@ -613,9 +611,7 @@ func (q *TransactionListQuery) Validate() (err error) {
 
 func (q *TransactionListQuery) Query() (query *models.TransactionPageInfo) {
 	query = &models.TransactionPageInfo{
-		PageInfo: models.PageInfo{
-			PageSize: uint32(q.PageSize),
-		},
+		PageSize:     uint32(q.PageSize),
 		Status:       q.Status,
 		VirtualAsset: q.VirtualAsset,
 		Archives:     q.Archives,

@@ -18,7 +18,7 @@ func TestAlpha(t *testing.T) {
 	}
 
 	// Test creating different random strings at different lengths
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		len := rand.Intn(512) + 1
 		alpha := passwords.Alpha(len)
 		require.Len(t, alpha, len)
@@ -26,7 +26,7 @@ func TestAlpha(t *testing.T) {
 	}
 
 	vals := make(map[string]struct{})
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		val := passwords.Alpha(16)
 		vals[val] = struct{}{}
 	}
@@ -40,7 +40,7 @@ func TestAlphaNumeric(t *testing.T) {
 	}
 
 	// Test creating different random strings at different lengths
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		len := rand.Intn(512) + 1
 		alpha := passwords.AlphaNumeric(len)
 		require.Len(t, alpha, len)
@@ -48,7 +48,7 @@ func TestAlphaNumeric(t *testing.T) {
 	}
 
 	vals := make(map[string]struct{})
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		val := passwords.AlphaNumeric(16)
 		vals[val] = struct{}{}
 	}
@@ -75,7 +75,7 @@ func TestCryptoRandInt(t *testing.T) {
 	}
 
 	nums := make(map[uint64]struct{})
-	for i := 0; i < 10000; i++ {
+	for range 10000 {
 		val := passwords.CryptoRandInt()
 		nums[val] = struct{}{}
 	}

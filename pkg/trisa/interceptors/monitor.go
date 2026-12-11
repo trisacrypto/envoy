@@ -44,7 +44,7 @@ func UnaryMonitoring() grpc.UnaryServerInterceptor {
 	version := pkg.Version(false)
 	metrics.Setup()
 
-	return func(ctx context.Context, in interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (out interface{}, err error) {
+	return func(ctx context.Context, in any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (out any, err error) {
 		// Parse the method for tags
 		service, method := ParseMethod(info.FullMethod)
 
@@ -104,7 +104,7 @@ func StreamMonitoring() grpc.StreamServerInterceptor {
 	version := pkg.Version(false)
 	metrics.Setup()
 
-	return func(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
 		// Parse the method for tags
 		service, method := ParseMethod(info.FullMethod)
 
@@ -178,7 +178,7 @@ type MonitoredStream struct {
 }
 
 // Increment the number of sent messages if there is no error on Send.
-func (s *MonitoredStream) SendMsg(m interface{}) (err error) {
+func (s *MonitoredStream) SendMsg(m any) (err error) {
 	if err = s.ServerStream.SendMsg(m); err == nil {
 		s.sends++
 		metrics.StreamMsgSent.WithLabelValues("stream", s.service, s.method).Inc()
@@ -187,7 +187,7 @@ func (s *MonitoredStream) SendMsg(m interface{}) (err error) {
 }
 
 // Increment the number of received messages if there is no error on Recv.
-func (s *MonitoredStream) RecvMsg(m interface{}) (err error) {
+func (s *MonitoredStream) RecvMsg(m any) (err error) {
 	if err = s.ServerStream.RecvMsg(m); err == nil {
 		s.recvs++
 		metrics.StreamMsgRecv.WithLabelValues("stream", s.service, s.method).Inc()

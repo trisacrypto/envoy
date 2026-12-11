@@ -35,7 +35,7 @@ func ConvertNameForComparison(name string) string {
 
 // Returns a slice of strings that have the names of all public fields in the
 // given interface. The names will be converted using `ConvertNameForComparison()`.
-func GetPublicFieldNames(s interface{}) (fields []string) {
+func GetPublicFieldNames(s any) (fields []string) {
 	t := reflect.TypeOf(s)
 	if t.Kind() == reflect.Struct {
 		for _, field := range reflect.VisibleFields(t) {

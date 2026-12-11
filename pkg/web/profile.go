@@ -263,7 +263,7 @@ func (s *Server) ChangeProfilePassword(c *gin.Context) {
 	}
 
 	if err = in.Validate(); err != nil {
-		var out interface{}
+		var out any
 		if verr, ok := err.(api.ValidationErrors); ok {
 			out = gin.H{"FieldErrors": verr.Map()}
 		} else {

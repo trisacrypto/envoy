@@ -12,10 +12,8 @@ import (
 
 func TestDialers(t *testing.T) {
 	conf := config.TRISAConfig{
-		MTLSConfig: config.MTLSConfig{
-			Certs: "testdata/notreal.pem",
-			Pool:  "testdata/notreal.pem",
-		},
+		Certs: "testdata/notreal.pem",
+		Pool:  "testdata/notreal.pem",
 	}
 
 	_, err := network.TRISADialer(conf)

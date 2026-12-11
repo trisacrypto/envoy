@@ -20,14 +20,14 @@ var protocolNames [4]string = [...]string{
 	"unknown", "trisa", "trp", "sunrise",
 }
 
-func ValidProtocol(s interface{}) bool {
+func ValidProtocol(s any) bool {
 	if p, err := ParseProtocol(s); err != nil || p > ProtocolSunrise {
 		return false
 	}
 	return true
 }
 
-func ParseProtocol(s interface{}) (Protocol, error) {
+func ParseProtocol(s any) (Protocol, error) {
 	switch s := s.(type) {
 	case string:
 		s = strings.ToLower(s)
@@ -80,7 +80,7 @@ func (p *Protocol) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (p *Protocol) Scan(src interface{}) (err error) {
+func (p *Protocol) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

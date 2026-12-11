@@ -199,9 +199,7 @@ type NewLogFunc func(*models.ComplianceAuditLog) *ComplianceAuditLog
 func NewComplianceAuditLogList(page *models.ComplianceAuditLogPage) (out *ComplianceAuditLogList, err error) {
 	out = &ComplianceAuditLogList{
 		Page: &ComplianceAuditLogQuery{
-			PageQuery: PageQuery{
-				PageSize: int(page.Page.PageSize),
-			},
+			PageSize:      int(page.Page.PageSize),
 			Limit:         page.Page.Limit,
 			ResourceTypes: page.Page.ResourceTypes,
 			ResourceID:    page.Page.ResourceID,

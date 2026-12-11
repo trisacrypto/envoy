@@ -52,7 +52,7 @@ func (t *Tx) ListTransactions(page *models.TransactionPageInfo) (out *models.Tra
 
 	// Create the base query and the query parameters list.
 	query := listTransactionsSQL
-	params := []interface{}{sql.Named("archives", page.Archives)}
+	params := []any{sql.Named("archives", page.Archives)}
 
 	// If there are filters in the page query, then modify the SQL query with them.
 	if len(page.Status) > 0 || len(page.VirtualAsset) > 0 {

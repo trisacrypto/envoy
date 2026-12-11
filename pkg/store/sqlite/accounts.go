@@ -358,7 +358,7 @@ func (t *Tx) ListAccountTransactions(accountID ulid.ULID, page *models.Transacti
 
 	// Create the base query and the query parameters list.
 	query := listAccountTxnsSQL
-	params := []interface{}{
+	params := []any{
 		sql.Named("accountID", accountID),
 		sql.Named("archives", page.Archives),
 	}

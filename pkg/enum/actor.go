@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -36,7 +37,7 @@ var actorNames = [6]string{
 }
 
 // Returns true if the provided actor is valid (e.g. parseable), false otherwise.
-func ValidActor(t interface{}) bool {
+func ValidActor(t any) bool {
 	if r, err := ParseActor(t); err != nil || r >= actorTerminator {
 		return false
 	}
@@ -45,23 +46,21 @@ func ValidActor(t interface{}) bool {
 
 // Returns true if the actor is equal to one of the target actors. Any parse
 // errors for the actor are returned.
-func CheckActor(t interface{}, targets ...Actor) (_ bool, err error) {
+func CheckActor(t any, targets ...Actor) (_ bool, err error) {
 	var r Actor
 	if r, err = ParseActor(t); err != nil {
 		return false, err
 	}
 
-	for _, target := range targets {
-		if r == target {
-			return true, nil
-		}
+	if slices.Contains(targets, r) {
+		return true, nil
 	}
 
 	return false, nil
 }
 
 // Parse the actor from the provided value.
-func ParseActor(t interface{}) (Actor, error) {
+func ParseActor(t any) (Actor, error) {
 	switch t := t.(type) {
 	case string:
 		t = strings.ToLower(t)
@@ -115,7 +114,7 @@ func (a *Actor) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (a *Actor) Scan(src interface{}) (err error) {
+func (a *Actor) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

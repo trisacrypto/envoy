@@ -334,7 +334,7 @@ func remigrate(c *cli.Context) (err error) {
 		)
 
 		for rows.Next() {
-			values := make([]interface{}, len(columnNames))
+			values := make([]any, len(columnNames))
 			for i := range values {
 				values[i] = valueForColumn(table, columnNames[i])
 			}
@@ -875,7 +875,7 @@ func sqlite3Tables(tx *sqlite.Tx) (tables []string, err error) {
 	return tables, nil
 }
 
-func valueForColumn(table, column string) interface{} {
+func valueForColumn(table, column string) any {
 	if column == "created" || column == "modified" {
 		return &time.Time{}
 	}

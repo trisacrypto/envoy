@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -23,29 +24,27 @@ var sourceNames [7]string = [...]string{
 	"unknown", "gds", "user", "peer", "local", "remote", "daybreak",
 }
 
-func ValidSource(s interface{}) bool {
+func ValidSource(s any) bool {
 	if p, err := ParseSource(s); err != nil || p > SourceDaybreak {
 		return false
 	}
 	return true
 }
 
-func CheckSource(s interface{}, targets ...Source) (_ bool, err error) {
+func CheckSource(s any, targets ...Source) (_ bool, err error) {
 	var source Source
 	if source, err = ParseSource(s); err != nil {
 		return false, err
 	}
 
-	for _, target := range targets {
-		if source == target {
-			return true, nil
-		}
+	if slices.Contains(targets, source) {
+		return true, nil
 	}
 
 	return false, nil
 }
 
-func ParseSource(s interface{}) (Source, error) {
+func ParseSource(s any) (Source, error) {
 	switch s := s.(type) {
 	case string:
 		s = strings.ToLower(s)
@@ -98,7 +97,7 @@ func (s *Source) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (s *Source) Scan(src interface{}) (err error) {
+func (s *Source) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

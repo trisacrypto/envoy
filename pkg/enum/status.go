@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -24,29 +25,27 @@ var statusNames [8]string = [...]string{
 	"unspecified", "draft", "pending", "review", "repair", "accepted", "completed", "rejected",
 }
 
-func ValidStatus(s interface{}) bool {
+func ValidStatus(s any) bool {
 	if p, err := ParseStatus(s); err != nil || p > StatusRejected {
 		return false
 	}
 	return true
 }
 
-func CheckStatus(s interface{}, targets ...Status) (_ bool, err error) {
+func CheckStatus(s any, targets ...Status) (_ bool, err error) {
 	var status Status
 	if status, err = ParseStatus(s); err != nil {
 		return false, err
 	}
 
-	for _, target := range targets {
-		if status == target {
-			return true, nil
-		}
+	if slices.Contains(targets, status) {
+		return true, nil
 	}
 
 	return false, nil
 }
 
-func ParseStatus(s interface{}) (Status, error) {
+func ParseStatus(s any) (Status, error) {
 	switch s := s.(type) {
 	case string:
 		s = strings.TrimSpace(strings.ToLower(s))
@@ -99,7 +98,7 @@ func (s *Status) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (s *Status) Scan(src interface{}) (err error) {
+func (s *Status) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

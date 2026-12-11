@@ -10,7 +10,7 @@ import (
 
 func TestValidProtocols(t *testing.T) {
 	tests := []struct {
-		input  interface{}
+		input  any
 		assert require.BoolAssertionFunc
 	}{
 		{"", require.True},
@@ -39,7 +39,7 @@ func TestValidProtocols(t *testing.T) {
 func TestParseProtocol(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Protocol
 		}{
 			{"", enum.ProtocolUnknown},
@@ -66,7 +66,7 @@ func TestParseProtocol(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"foo", "invalid protocol: \"foo\""},
@@ -117,7 +117,7 @@ func TestProtocolJSON(t *testing.T) {
 
 func TestProtocolScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Protocol
 	}{
 		{nil, enum.ProtocolUnknown},

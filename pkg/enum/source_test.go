@@ -11,7 +11,7 @@ import (
 
 func TestValidSources(t *testing.T) {
 	tests := []struct {
-		input  interface{}
+		input  any
 		assert require.BoolAssertionFunc
 	}{
 		{"", require.True},
@@ -48,7 +48,7 @@ func TestValidSources(t *testing.T) {
 
 func TestCheckSource(t *testing.T) {
 	tests := []struct {
-		input   interface{}
+		input   any
 		targets []enum.Source
 		assert  require.BoolAssertionFunc
 		err     error
@@ -77,7 +77,7 @@ func TestCheckSource(t *testing.T) {
 func TestParseSource(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Source
 		}{
 			{"", enum.SourceUnknown},
@@ -110,7 +110,7 @@ func TestParseSource(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"foo", "invalid source: \"foo\""},
@@ -164,7 +164,7 @@ func TestSourceJSON(t *testing.T) {
 
 func TestSourceScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Source
 	}{
 		{nil, enum.SourceUnknown},

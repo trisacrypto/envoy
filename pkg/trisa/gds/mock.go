@@ -29,7 +29,7 @@ var _ Directory = &MockGDS{}
 
 func NewMock(conf config.TRISAConfig) *MockGDS {
 	gds := &MockGDS{
-		GDS:    GDS{conf: conf},
+		conf:   conf,
 		bufnet: bufconn.New(),
 	}
 

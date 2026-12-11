@@ -28,6 +28,6 @@ func New(errs string) error {
 }
 
 // Fmt is the equivalent of fmt.Errorf creating a new Error type from the formatting directives.
-func Fmt(format string, a ...interface{}) error {
+func Fmt(format string, a ...any) error {
 	return Error(fmt.Sprintf(format, a...))
 }

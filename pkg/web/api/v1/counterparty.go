@@ -47,7 +47,7 @@ type Counterparty struct {
 	VerifiedOn          *time.Time     `json:"verified_on,omitempty"`
 	IVMSRecord          string         `json:"ivms101,omitempty"`
 	Contacts            []*Contact     `json:"contacts,omitempty"`
-	Created             time.Time      `json:"created,omitempty"`
+	Created             time.Time      `json:"created"`
 	Modified            *time.Time     `json:"modified,omitempty"`
 	encoding            *EncodingQuery `json:"-"`
 }
@@ -57,8 +57,8 @@ type Contact struct {
 	Name     string    `json:"name"`
 	Email    string    `json:"email"`
 	Role     string    `json:"role"`
-	Created  time.Time `json:"created,omitempty"`
-	Modified time.Time `json:"modified,omitempty"`
+	Created  time.Time `json:"created"`
+	Modified time.Time `json:"modified"`
 }
 
 type CounterpartyList struct {
@@ -141,9 +141,7 @@ func NewCounterparty(model *models.Counterparty, encoding *EncodingQuery) (out *
 func NewCounterpartyList(page *models.CounterpartyPage) (out *CounterpartyList, err error) {
 	out = &CounterpartyList{
 		Page: &CounterpartyQuery{
-			PageQuery: PageQuery{
-				PageSize: int(page.Page.PageSize),
-			},
+			PageSize: int(page.Page.PageSize),
 			Source:   page.Page.Source,
 			Protocol: page.Page.Protocol,
 		},
@@ -293,10 +291,8 @@ func (c *Counterparty) Validate() (err error) {
 
 func (c *Counterparty) Model() (model *models.Counterparty, err error) {
 	model = &models.Counterparty{
-		Model: models.Model{
-			ID:      c.ID,
-			Created: c.Created,
-		},
+		ID:                  c.ID,
+		Created:             c.Created,
 		DirectoryID:         sql.NullString{String: c.DirectoryID, Valid: c.DirectoryID != ""},
 		RegisteredDirectory: sql.NullString{String: c.RegisteredDirectory, Valid: c.RegisteredDirectory != ""},
 		CommonName:          c.CommonName,
@@ -382,14 +378,12 @@ func NewContactList(page *models.ContactsPage) (out *ContactList, err error) {
 
 func (c *Contact) Model(counterparty *models.Counterparty) (*models.Contact, error) {
 	contact := &models.Contact{
-		Model: models.Model{
-			ID:       c.ID,
-			Created:  c.Created,
-			Modified: c.Modified,
-		},
-		Name:  c.Name,
-		Email: c.Email,
-		Role:  c.Role,
+		ID:       c.ID,
+		Created:  c.Created,
+		Modified: c.Modified,
+		Name:     c.Name,
+		Email:    c.Email,
+		Role:     c.Role,
 	}
 
 	if counterparty != nil {
@@ -443,9 +437,7 @@ func (c *CounterpartyQuery) Validate() (err error) {
 
 func (c *CounterpartyQuery) Query() (query *models.CounterpartyPageInfo) {
 	query = &models.CounterpartyPageInfo{
-		PageInfo: models.PageInfo{
-			PageSize: uint32(c.PageSize),
-		},
+		PageSize: uint32(c.PageSize),
 		Source:   c.Source,
 		Protocol: c.Protocol,
 	}

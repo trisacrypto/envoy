@@ -95,7 +95,7 @@ func (t *Tx) SearchCounterparties(query *models.SearchQuery) (out *models.Counte
 	// Now fetch the values for the entire search results list
 	results := rank.Results()
 	out = &models.CounterpartyPage{
-		Page:           &models.CounterpartyPageInfo{PageInfo: models.PageInfo{PageSize: uint32(query.Limit)}},
+		Page:           &models.CounterpartyPageInfo{PageSize: uint32(query.Limit)},
 		Counterparties: make([]*models.Counterparty, 0, len(results)),
 	}
 

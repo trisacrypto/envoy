@@ -19,11 +19,9 @@ func (w *webTestSuite) TestServerListComplianceAuditLogs() {
 			after := time.Now().Add(-1 * time.Hour)
 			before := after.Add(2 * time.Hour)
 			query := &api.ComplianceAuditLogQuery{
-				PageQuery: api.PageQuery{
-					PageSize:      999,
-					NextPageToken: "this can be anything",
-					PrevPageToken: "this can be anything",
-				},
+				PageSize:      999,
+				NextPageToken: "this can be anything",
+				PrevPageToken: "this can be anything",
 				ResourceTypes: []string{"transaction", "user", "api_key", "counterparty", "account", "sunrise"},
 				ResourceID:    "this can be anything",
 				ActorTypes:    []string{"user", "api_key", "sunrise"},
@@ -53,11 +51,9 @@ func (w *webTestSuite) TestServerListComplianceAuditLogs() {
 			after := time.Now().Add(1 * time.Hour) // should be fine
 			before := after.Add(-1 * time.Hour)
 			query := &api.ComplianceAuditLogQuery{
-				PageQuery: api.PageQuery{
-					PageSize:      999,
-					NextPageToken: "this can be anything",
-					PrevPageToken: "this can be anything",
-				},
+				PageSize:      999,
+				NextPageToken: "this can be anything",
+				PrevPageToken: "this can be anything",
 				ResourceTypes: []string{ulid.MakeSecure().String()},
 				ResourceID:    "this can be anything",
 				ActorTypes:    []string{ulid.MakeSecure().String()},

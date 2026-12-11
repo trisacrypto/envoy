@@ -19,7 +19,7 @@ type Secret struct {
 	Name        string    `json:"name"`
 	ContentType string    `json:"content_type"`
 	Data        []byte    `json:"data"`
-	Created     time.Time `json:"created,omitempty"`
+	Created     time.Time `json:"created"`
 }
 
 // Iterator allows listing secrets from the key management store or database.

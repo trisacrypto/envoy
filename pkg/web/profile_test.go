@@ -83,7 +83,7 @@ func (w *webTestSuite) TestUpdateProfile() {
 			}
 
 			user := &models.User{
-				Model:     models.Model{ID: userID, Created: created, Modified: lastLogin},
+				ID: userID, Created: created, Modified: lastLogin,
 				Name:      sql.NullString{String: "Jane Smith", Valid: true},
 				Email:     "jane.smith@example.com",
 				Password:  "$argon2id$derived-key",

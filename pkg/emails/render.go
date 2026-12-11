@@ -56,7 +56,7 @@ func init() {
 
 // Render returns the text and html executed templates for the specified name and data.
 // Ensure that the extension is not supplied to the render method.
-func Render(name string, data interface{}) (text, html []byte, err error) {
+func Render(name string, data any) (text, html []byte, err error) {
 	if text, err = render(name+".txt", data); err != nil {
 		return nil, nil, err
 	}
@@ -68,7 +68,7 @@ func Render(name string, data interface{}) (text, html []byte, err error) {
 	return text, html, nil
 }
 
-func RenderString(name string, data interface{}) (text, html string, err error) {
+func RenderString(name string, data any) (text, html string, err error) {
 	var (
 		tb []byte
 		hb []byte
@@ -81,7 +81,7 @@ func RenderString(name string, data interface{}) (text, html string, err error) 
 	return string(tb), string(hb), nil
 }
 
-func render(name string, data interface{}) (_ []byte, err error) {
+func render(name string, data any) (_ []byte, err error) {
 	t, ok := templates[name]
 	if !ok {
 		return nil, fmt.Errorf("could not find %q in templates", name)

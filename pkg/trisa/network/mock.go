@@ -24,10 +24,8 @@ import (
 func NewMocked(conf *config.TRISAConfig) (_ Network, err error) {
 	if conf == nil {
 		conf = &config.TRISAConfig{
-			MTLSConfig: config.MTLSConfig{
-				Pool:  "testdata/pool.pem",
-				Certs: "testdata/alice.pem",
-			},
+			Pool:                "testdata/pool.pem",
+			Certs:               "testdata/alice.pem",
 			KeyExchangeCacheTTL: 1 * time.Second,
 			Directory: config.DirectoryConfig{
 				Insecure:        true,

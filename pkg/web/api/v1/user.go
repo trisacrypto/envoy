@@ -24,8 +24,8 @@ type User struct {
 	Password  string     `json:"password,omitempty"`
 	Role      string     `json:"role"`
 	LastLogin *time.Time `json:"last_login,omitempty"`
-	Created   time.Time  `json:"created,omitempty"`
-	Modified  time.Time  `json:"modified,omitempty"`
+	Created   time.Time  `json:"created"`
+	Modified  time.Time  `json:"modified"`
 }
 
 type UserList struct {
@@ -70,10 +70,8 @@ func NewUser(model *models.User) (out *User, err error) {
 func NewUserList(page *models.UserPage) (out *UserList, err error) {
 	out = &UserList{
 		Page: &UserListQuery{
-			PageQuery: PageQuery{
-				PageSize: int(page.Page.PageSize),
-			},
-			Role: page.Page.Role,
+			PageSize: int(page.Page.PageSize),
+			Role:     page.Page.Role,
 		},
 		Users: make([]*User, 0, len(page.Users)),
 	}
@@ -115,13 +113,11 @@ func (u *User) Validate() (err error) {
 func (u *User) Model() (model *models.User, err error) {
 	// NOTE: the role must be set by the external caller who has database access.
 	model = &models.User{
-		Model: models.Model{
-			ID:       u.ID,
-			Created:  u.Created,
-			Modified: u.Modified,
-		},
-		Name:  sql.NullString{String: u.Name, Valid: u.Name != ""},
-		Email: NormalizeEmail(u.Email),
+		ID:       u.ID,
+		Created:  u.Created,
+		Modified: u.Modified,
+		Name:     sql.NullString{String: u.Name, Valid: u.Name != ""},
+		Email:    NormalizeEmail(u.Email),
 	}
 
 	if u.LastLogin != nil {
@@ -203,10 +199,8 @@ func (q *UserListQuery) Validate() (err error) {
 
 func (q *UserListQuery) Query() (query *models.UserPageInfo) {
 	query = &models.UserPageInfo{
-		PageInfo: models.PageInfo{
-			PageSize: uint32(q.PageSize),
-		},
-		Role: q.Role,
+		PageSize: uint32(q.PageSize),
+		Role:     q.Role,
 	}
 	return query
 }

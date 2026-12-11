@@ -14,7 +14,7 @@ import (
 )
 
 type testWriter struct {
-	lastLog map[string]interface{}
+	lastLog map[string]any
 	levels  map[zerolog.Level]uint16
 }
 

@@ -11,7 +11,7 @@ import (
 func TestParseResource(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Resource
 		}{
 			{"", enum.ResourceUnknown},
@@ -66,7 +66,7 @@ func TestParseResource(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"aloha", "invalid resource: \"aloha\""},
@@ -133,7 +133,7 @@ func TestResourceJSON(t *testing.T) {
 
 func TestResourceScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Resource
 	}{
 		{nil, enum.ResourceUnknown},

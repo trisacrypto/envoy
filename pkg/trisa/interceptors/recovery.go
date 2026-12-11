@@ -16,7 +16,7 @@ import (
 // converts the panic into a gRPC error to return to the client, keeping the server
 // online.
 func UnaryRecovery() grpc.UnaryServerInterceptor {
-	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (_ interface{}, err error) {
+	return func(ctx context.Context, req any, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (_ any, err error) {
 		panicked := true
 
 		defer func() {
@@ -42,7 +42,7 @@ func UnaryRecovery() grpc.UnaryServerInterceptor {
 // converts the panic into a gRPC error to return to the client, keeping the server
 // online. The panic is recovered at any point in the stream handler execution.
 func StreamRecovery() grpc.StreamServerInterceptor {
-	return func(srv interface{}, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
+	return func(srv any, stream grpc.ServerStream, info *grpc.StreamServerInfo, handler grpc.StreamHandler) (err error) {
 		panicked := true
 
 		defer func() {

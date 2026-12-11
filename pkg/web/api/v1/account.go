@@ -30,8 +30,8 @@ type Account struct {
 	NumAddresses    int64            `json:"num_addresses"`
 	HasIVMSRecord   bool             `json:"has_ivms_record"`
 	CryptoAddresses []*CryptoAddress `json:"crypto_addresses,omitempty"`
-	Created         time.Time        `json:"created,omitempty"`
-	Modified        time.Time        `json:"modified,omitempty"`
+	Created         time.Time        `json:"created"`
+	Modified        time.Time        `json:"modified"`
 	encoding        *EncodingQuery   `json:"-"`
 }
 
@@ -42,8 +42,8 @@ type CryptoAddress struct {
 	AssetType     string    `json:"asset_type,omitempty"`
 	Tag           string    `json:"tag,omitempty"`
 	TravelAddress string    `json:"travel_address,omitempty"`
-	Created       time.Time `json:"created,omitempty"`
-	Modified      time.Time `json:"modified,omitempty"`
+	Created       time.Time `json:"created"`
+	Modified      time.Time `json:"modified"`
 }
 
 type AccountsList struct {
@@ -136,11 +136,9 @@ func NewAccountList(page *models.AccountsPage) (out *AccountsList, err error) {
 
 func (a *Account) Model() (model *models.Account, err error) {
 	model = &models.Account{
-		Model: models.Model{
-			ID:       a.ID,
-			Created:  a.Created,
-			Modified: a.Modified,
-		},
+		ID:            a.ID,
+		Created:       a.Created,
+		Modified:      a.Modified,
 		CustomerID:    sql.NullString{String: a.CustomerID, Valid: a.CustomerID != ""},
 		FirstName:     sql.NullString{String: a.FirstName, Valid: a.FirstName != ""},
 		LastName:      sql.NullString{String: a.LastName, Valid: a.LastName != ""},
@@ -294,11 +292,9 @@ func NewCryptoAddressList(page *models.CryptoAddressPage) (out *CryptoAddressLis
 
 func (c *CryptoAddress) Model(acct *models.Account) (*models.CryptoAddress, error) {
 	addr := &models.CryptoAddress{
-		Model: models.Model{
-			ID:       c.ID,
-			Created:  c.Created,
-			Modified: c.Modified,
-		},
+		ID:            c.ID,
+		Created:       c.Created,
+		Modified:      c.Modified,
 		CryptoAddress: c.CryptoAddress,
 		Network:       c.Network,
 		AssetType:     sql.NullString{String: c.AssetType, Valid: c.AssetType != ""},

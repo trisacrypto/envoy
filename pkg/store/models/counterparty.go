@@ -261,7 +261,7 @@ func (c *CounterpartySourceInfo) Scan(scanner Scanner) error {
 // VASPCategories allows the string list to be stored in the database as a JSON array.
 type VASPCategories []string
 
-func (c *VASPCategories) Scan(src interface{}) error {
+func (c *VASPCategories) Scan(src any) error {
 	// Convert src into a byte array for unmarshaling
 	var source []byte
 	switch t := src.(type) {

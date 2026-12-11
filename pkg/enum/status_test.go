@@ -11,7 +11,7 @@ import (
 
 func TestValidStatus(t *testing.T) {
 	tests := []struct {
-		input  interface{}
+		input  any
 		assert require.BoolAssertionFunc
 	}{
 		{"", require.True},
@@ -51,7 +51,7 @@ func TestValidStatus(t *testing.T) {
 
 func TestCheckStatus(t *testing.T) {
 	tests := []struct {
-		input   interface{}
+		input   any
 		targets []enum.Status
 		assert  require.BoolAssertionFunc
 		err     error
@@ -81,7 +81,7 @@ func TestCheckStatus(t *testing.T) {
 func TestParseStatus(t *testing.T) {
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
-			input    interface{}
+			input    any
 			expected enum.Status
 		}{
 			{"", enum.StatusUnspecified},
@@ -120,7 +120,7 @@ func TestParseStatus(t *testing.T) {
 
 	t.Run("Errors", func(t *testing.T) {
 		tests := []struct {
-			input interface{}
+			input any
 			errs  string
 		}{
 			{"foo", "invalid status: \"foo\""},
@@ -177,7 +177,7 @@ func TestStatusJSON(t *testing.T) {
 
 func TestStatusScan(t *testing.T) {
 	tests := []struct {
-		input    interface{}
+		input    any
 		expected enum.Status
 	}{
 		{nil, enum.StatusUnspecified},

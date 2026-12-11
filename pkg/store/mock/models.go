@@ -27,10 +27,9 @@ func GetSampleAccount(includeNulls bool, addIvms101 bool, addCrypto bool) (accou
 	timeNow := time.Now()
 
 	account = &models.Account{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow.Add(1 * time.Hour)},
+		ID:            id,
+		Created:       timeNow,
+		Modified:      timeNow.Add(1 * time.Hour),
 		CustomerID:    sql.NullString{},
 		FirstName:     sql.NullString{},
 		LastName:      sql.NullString{},
@@ -100,11 +99,9 @@ func GetSampleUser(includeNulls bool) (model *models.User) {
 	timeNow := time.Now()
 
 	model = &models.User{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:        id,
+		Created:   timeNow,
+		Modified:  timeNow,
 		Email:     "email@example.com",
 		Password:  "Password",
 		RoleID:    1,
@@ -125,11 +122,9 @@ func GetSampleAPIKey(includeNulls bool) (model *models.APIKey) {
 	timeNow := time.Now()
 
 	model = &models.APIKey{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:          id,
+		Created:     timeNow,
+		Modified:    timeNow,
 		Description: sql.NullString{},
 		ClientID:    ulid.MakeSecure().String(),
 		Secret:      ulid.MakeSecure().String(),
@@ -196,11 +191,9 @@ func GetSampleResetPasswordLink(includeNulls bool) (model *models.ResetPasswordL
 	}
 
 	model = &models.ResetPasswordLink{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:         id,
+		Created:    timeNow,
+		Modified:   timeNow,
 		UserID:     userid,
 		Email:      "email@example.com",
 		Expiration: expiration,
@@ -222,11 +215,9 @@ func GetSampleCounterparty(includeNulls bool, includeContacts bool) (model *mode
 	timeNow := time.Now()
 
 	model = &models.Counterparty{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:                  id,
+		Created:             timeNow,
+		Modified:            timeNow,
 		Source:              enum.SourceUserEntry,
 		DirectoryID:         sql.NullString{},
 		RegisteredDirectory: sql.NullString{},
@@ -274,11 +265,9 @@ func GetSampleContact(email string) (model *models.Contact) {
 	}
 
 	model = &models.Contact{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:             id,
+		Created:        timeNow,
+		Modified:       timeNow,
 		Name:           "Name",
 		Email:          email,
 		Role:           "Role",
@@ -296,11 +285,9 @@ func GetSampleSunrise(includeNulls bool) (model *models.Sunrise) {
 	timeNow := time.Now()
 
 	model = &models.Sunrise{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:         id,
+		Created:    timeNow,
+		Modified:   timeNow,
 		EnvelopeID: envId,
 		Email:      id.String() + "@example.com",
 		Expiration: timeNow.Add(1 * time.Hour),
@@ -383,11 +370,9 @@ func GetSampleSecureEnvelope(includeNulls bool, includeTransaction bool) (model 
 	timeNow := time.Now()
 
 	model = &models.SecureEnvelope{
-		Model: models.Model{
-			ID:       id,
-			Created:  timeNow,
-			Modified: timeNow,
-		},
+		ID:            id,
+		Created:       timeNow,
+		Modified:      timeNow,
 		EnvelopeID:    uuid.New(),
 		Direction:     enum.DirectionOutgoing,
 		Remote:        sql.NullString{},

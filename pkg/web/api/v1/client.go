@@ -980,7 +980,7 @@ func (s *APIv1) WaitForReady(ctx context.Context) (err error) {
 // REST Resource Methods
 //===========================================================================
 
-func (s *APIv1) List(ctx context.Context, endpoint string, in interface{}, out interface{}) (err error) {
+func (s *APIv1) List(ctx context.Context, endpoint string, in any, out any) (err error) {
 	var params url.Values
 	if params, err = query.Values(in); err != nil {
 		return fmt.Errorf("could not encode page query: %w", err)
@@ -998,7 +998,7 @@ func (s *APIv1) List(ctx context.Context, endpoint string, in interface{}, out i
 	return nil
 }
 
-func (s *APIv1) Create(ctx context.Context, endpoint string, in, out interface{}) (err error) {
+func (s *APIv1) Create(ctx context.Context, endpoint string, in, out any) (err error) {
 	var req *http.Request
 	if req, err = s.NewRequest(ctx, http.MethodPost, endpoint, in, nil); err != nil {
 		return err
@@ -1010,7 +1010,7 @@ func (s *APIv1) Create(ctx context.Context, endpoint string, in, out interface{}
 	return nil
 }
 
-func (s *APIv1) Detail(ctx context.Context, endpoint string, out interface{}) (err error) {
+func (s *APIv1) Detail(ctx context.Context, endpoint string, out any) (err error) {
 	var req *http.Request
 	if req, err = s.NewRequest(ctx, http.MethodGet, endpoint, nil, nil); err != nil {
 		return err
@@ -1022,7 +1022,7 @@ func (s *APIv1) Detail(ctx context.Context, endpoint string, out interface{}) (e
 	return nil
 }
 
-func (s *APIv1) Update(ctx context.Context, endpoint string, in, out interface{}) (err error) {
+func (s *APIv1) Update(ctx context.Context, endpoint string, in, out any) (err error) {
 	var req *http.Request
 	if req, err = s.NewRequest(ctx, http.MethodPut, endpoint, in, nil); err != nil {
 		return err
@@ -1058,7 +1058,7 @@ const (
 	contentType  = "application/json; charset=utf-8"
 )
 
-func (s *APIv1) NewRequest(ctx context.Context, method, path string, data interface{}, params *url.Values) (req *http.Request, err error) {
+func (s *APIv1) NewRequest(ctx context.Context, method, path string, data any, params *url.Values) (req *http.Request, err error) {
 	// Resolve the URL reference from the path
 	url := s.endpoint.ResolveReference(&url.URL{Path: path})
 	if params != nil && len(*params) > 0 {
@@ -1119,7 +1119,7 @@ func (s *APIv1) NewRequest(ctx context.Context, method, path string, data interf
 
 // Do executes an http request against the server, performs error checking, and
 // deserializes the response data into the specified struct.
-func (s *APIv1) Do(req *http.Request, data interface{}, checkStatus bool) (rep *http.Response, err error) {
+func (s *APIv1) Do(req *http.Request, data any, checkStatus bool) (rep *http.Response, err error) {
 	if rep, err = s.client.Do(req); err != nil {
 		return rep, fmt.Errorf("could not execute request: %s", err)
 	}

@@ -91,21 +91,21 @@ func TestMemStore(t *testing.T) {
 // relevant methods with a type check - if the type is an error, an error is returned,
 // otherwise it is parsed into the correct type and panics if it's the wrong type.
 type TestKey struct {
-	isPrivate    bool        // Returned from IsPrivate()
-	sealingKey   interface{} // Returned from SealingKey()
-	proto        interface{} // Returned from Proto()
-	unsealingKey interface{} // Returned from UnsealingKey()
-	pkAlgorithm  string      // Returned from PublicKeyAlgorithm()
-	signature    interface{} // returned from PublicKeySignature()
-	marshaler    interface{} // returned from Marshal()
-	unmarshaler  error       // returned from Unmarshal()
+	isPrivate    bool   // Returned from IsPrivate()
+	sealingKey   any    // Returned from SealingKey()
+	proto        any    // Returned from Proto()
+	unsealingKey any    // Returned from UnsealingKey()
+	pkAlgorithm  string // Returned from PublicKeyAlgorithm()
+	signature    any    // returned from PublicKeySignature()
+	marshaler    any    // returned from Marshal()
+	unmarshaler  error  // returned from Unmarshal()
 }
 
 func (t *TestKey) IsPrivate() bool {
 	return t.isPrivate
 }
 
-func (t *TestKey) SealingKey() (interface{}, error) {
+func (t *TestKey) SealingKey() (any, error) {
 	switch val := t.sealingKey.(type) {
 	case error:
 		return nil, val
@@ -125,7 +125,7 @@ func (t *TestKey) Proto() (*api.SigningKey, error) {
 	}
 }
 
-func (t *TestKey) UnsealingKey() (interface{}, error) {
+func (t *TestKey) UnsealingKey() (any, error) {
 	switch val := t.unsealingKey.(type) {
 	case error:
 		return nil, val

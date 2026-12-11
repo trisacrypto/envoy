@@ -4,6 +4,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -32,7 +33,7 @@ var actionNames = [4]string{
 }
 
 // Returns true if the provided action is valid (e.g. parseable), false otherwise.
-func ValidAction(t interface{}) bool {
+func ValidAction(t any) bool {
 	if r, err := ParseAction(t); err != nil || r >= actionTerminator {
 		return false
 	}
@@ -41,23 +42,21 @@ func ValidAction(t interface{}) bool {
 
 // Returns true if the action is equal to one of the target actions. Any parse
 // errors for the action are returned.
-func CheckAction(t interface{}, targets ...Action) (_ bool, err error) {
+func CheckAction(t any, targets ...Action) (_ bool, err error) {
 	var r Action
 	if r, err = ParseAction(t); err != nil {
 		return false, err
 	}
 
-	for _, target := range targets {
-		if r == target {
-			return true, nil
-		}
+	if slices.Contains(targets, r) {
+		return true, nil
 	}
 
 	return false, nil
 }
 
 // Parse the action from the provided value.
-func ParseAction(t interface{}) (Action, error) {
+func ParseAction(t any) (Action, error) {
 	switch t := t.(type) {
 	case string:
 		t = strings.ToLower(t)
@@ -111,7 +110,7 @@ func (a *Action) UnmarshalJSON(b []byte) (err error) {
 // Database Interaction
 //===========================================================================
 
-func (a *Action) Scan(src interface{}) (err error) {
+func (a *Action) Scan(src any) (err error) {
 	switch x := src.(type) {
 	case nil:
 		return nil

@@ -68,17 +68,15 @@ func (s Scene) TransactionPayload() *TransactionPayload {
 	if data, ok := s[APIData]; ok {
 		if payload, ok := data.(*generic.Transaction); ok {
 			return &TransactionPayload{
-				Transaction: generic.Transaction{
-					Txid:        payload.Txid,
-					Originator:  payload.Originator,
-					Beneficiary: payload.Beneficiary,
-					Amount:      payload.Amount,
-					Network:     payload.Network,
-					Timestamp:   payload.Timestamp,
-					ExtraJson:   payload.ExtraJson,
-					AssetType:   payload.AssetType,
-					Tag:         payload.Tag,
-				},
+				Txid:        payload.Txid,
+				Originator:  payload.Originator,
+				Beneficiary: payload.Beneficiary,
+				Amount:      payload.Amount,
+				Network:     payload.Network,
+				Timestamp:   payload.Timestamp,
+				ExtraJson:   payload.ExtraJson,
+				AssetType:   payload.AssetType,
+				Tag:         payload.Tag,
 			}
 		}
 	}
