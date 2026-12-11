@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/models"
+	"github.com/trisacrypto/envoy/pkg/store/txn"
 	api "github.com/trisacrypto/envoy/pkg/web/api/v1"
 	"github.com/trisacrypto/envoy/pkg/web/auth"
 	"github.com/trisacrypto/envoy/pkg/web/auth/passwords"
@@ -60,10 +61,12 @@ func (s *Server) ProfileDetail(c *gin.Context) {
 
 func (s *Server) UpdateProfile(c *gin.Context) {
 	var (
-		err  error
-		user *models.User
-		in   *api.User
-		out  *api.User
+		err    error
+		userID ulid.ULID
+		user   *models.User
+		in     *api.User
+		out    *api.User
+		tx     txn.Txn
 	)
 
 	// Profile requests are only available for logged in users and therefore are UI
@@ -85,8 +88,8 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	// Retreive the user from the request context
-	if user, err = s.retrieveProfile(c); err != nil {
+	// Identify the logged in user from the request claims
+	if userID, err = s.retrieveUserID(c); err != nil {
 		switch {
 		case errors.Is(err, auth.ErrNotAuthorized):
 			c.AbortWithStatusJSON(http.StatusUnauthorized, api.Error(err))
@@ -99,14 +102,46 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 		return
 	}
 
+	// Retrieve and update the user in a single transaction so that the update is
+	// applied to the current state of the user in the database.
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
+		return
+	}
+	defer tx.Rollback()
+
+	if user, err = tx.RetrieveUser(userID); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, api.Error("unable to retrieve profile"))
+		return
+	}
+
 	// The only thing the user can update with this form is their name and email address.
 	user.Name = sql.NullString{String: in.Name, Valid: in.Name != ""}
-	user.Email = in.Email
+	user.Email = api.NormalizeEmail(in.Email)
 
-	if err = s.store.UpdateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
+	if err = tx.UpdateUser(user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateProfile()"},
 	}); err != nil {
-		// TODO: handle email unique constraint violation.
+		switch {
+		case errors.Is(err, dberr.ErrNotFound):
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+		case errors.Is(err, dberr.ErrAlreadyExists):
+			c.JSON(http.StatusConflict, api.Error(ErrUserEmailExists))
+		default:
+			c.Error(err)
+			c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
+		}
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
 		return
@@ -129,6 +164,8 @@ func (s *Server) DeleteProfile(c *gin.Context) {
 	var (
 		err    error
 		userID ulid.ULID
+		user   *models.User
+		tx     txn.Txn
 	)
 
 	// Profile requests are only available for logged in users and therefore are UI
@@ -144,11 +181,47 @@ func (s *Server) DeleteProfile(c *gin.Context) {
 		return
 	}
 
+	// Retrieve and delete the user in a single transaction.
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+	defer tx.Rollback()
+
+	if user, err = tx.RetrieveUser(userID); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+
+	// Admins cannot delete their own account.
+	if user.IsAdmin() {
+		c.JSON(http.StatusForbidden, api.Error(ErrSelfDelete))
+		return
+	}
+
 	// Delete the user from the database
 	// TODO: for audit purposes we may simply want to move the user to a revoked table.
-	if err = s.store.DeleteUser(c.Request.Context(), userID, &models.ComplianceAuditLog{
+	if err = tx.DeleteUser(userID, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.DeleteProfile()"},
 	}); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
 		return
@@ -267,6 +340,13 @@ func (s *Server) retrieveUserID(c *gin.Context) (userID ulid.ULID, err error) {
 	}
 
 	return userID, nil
+}
+
+// Returns true if the request was made by the logged in user with the specified ID.
+// Requests authenticated with an API key are never made by a user.
+func (s *Server) isRequester(c *gin.Context, userID ulid.ULID) bool {
+	requesterID, err := s.retrieveUserID(c)
+	return err == nil && requesterID.Compare(userID) == 0
 }
 
 // Helper method to retrieve the profile being managed by the currently logged in user.

@@ -4222,7 +4222,7 @@ components:
         email:
           type: string
           format: email
-          description: The professional email of the user for login.
+          description: The professional email of the user for login (stored in lowercase).
           example: jnolan@example.com
         password:
           type: string
@@ -4279,7 +4279,10 @@ components:
         email:
           type: string
           format: email
-          description: Set the professional email of the user for login.
+          description: Set the professional email of the user for login. Must be a plain
+            email address without a display name (e.g. jnolan@example.com). Email
+            addresses are case-insensitive, are stored in lowercase, and must be
+            unique across all users.
           example: jnolan@example.com
         role:
           type: string
@@ -4292,6 +4295,9 @@ components:
             - Compliance
             - Observer
           example: Compliance
+      required:
+        - email
+        - role
       example:
         name: John Nolan
         email: jnolan@example.com
@@ -10288,6 +10294,24 @@ paths:
               example:
                 success: false
                 error: this endpoint requires authentication
+        "403":
+          description: Missing users:manage Permission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              example:
+                success: false
+                error: user does not have permission to perform this operation
+        "409":
+          description: Email Address Already In Use
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              example:
+                success: false
+                error: a user with this email address already exists
         "422":
           description: User Validation Error
           content:
@@ -10299,9 +10323,9 @@ paths:
                 error: 2 validation errors occurred
                 errors:
                   - field: last_login
-                    error: field last_login is a read only field
+                    error: "read-only field last_login: this field cannot be written by the user"
                   - field: email
-                    error: "missing email: this field is required"
+                    error: "invalid field email: must be a valid email address"
       x-stoplight:
         id: ufmgataev6cbf
   /v1/users/{userID}:
@@ -10360,7 +10384,13 @@ paths:
         id: zcesc7xnf8x2s
     put:
       summary: Update User
-      description: Update an user record with new information.
+      description: >-
+        Update the name, email address, and role of a user. The `id` in the request
+        body must match the `userID` in the URL. All other fields (e.g. `last_login`
+        and `created`) are read-only and are preserved. Email addresses are
+        case-insensitive and must be unique across all users. Admins cannot remove
+        their own admin role and the last admin user cannot be demoted. A role change
+        takes effect the next time the user's access token is refreshed.
       operationId: updateUser
       tags:
         - Users
@@ -10383,8 +10413,19 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/UserForm"
+              allOf:
+                - type: object
+                  properties:
+                    id:
+                      type: string
+                      format: ulid
+                      description: The ID of the user being updated; must match the userID in the URL.
+                      example: 01J6DJ9F691CF8E9H0V3ET0M0E
+                  required:
+                    - id
+                - $ref: "#/components/schemas/UserForm"
             example:
+              id: 01J6DJ9F691CF8E9H0V3ET0M0E
               name: John Nolan
               email: jnolan@example.com
               role: Compliance
@@ -10403,6 +10444,28 @@ paths:
                 last_login: 2024-09-02T17:53:58-05:00
                 created: 2024-08-28T10:14:43-05:00
                 modified: 2024-08-28T12:23:24-05:00
+        "400":
+          description: Bad Update User Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              examples:
+                parse:
+                  summary: Request body could not be parsed
+                  value:
+                    success: false
+                    error: could not parse user data
+                idMismatch:
+                  summary: Request body id does not match the URL
+                  value:
+                    success: false
+                    error: resource id does not match target
+                unknownRole:
+                  summary: Unknown role
+                  value:
+                    success: false
+                    error: "invalid field role: unknown role - specify one of admin, compliance, or observer"
         "401":
           description: Not Authorized to Update User
           content:
@@ -10412,6 +10475,23 @@ paths:
               example:
                 success: false
                 error: this endpoint requires authentication
+        "403":
+          description: Forbidden User Update
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              examples:
+                permission:
+                  summary: Missing users:manage permission
+                  value:
+                    success: false
+                    error: user does not have permission to perform this operation
+                selfDemotion:
+                  summary: Admin removing their own admin role
+                  value:
+                    success: false
+                    error: you cannot remove your own admin role
         "404":
           description: User Not Found (Cannot Update)
           content:
@@ -10421,6 +10501,23 @@ paths:
               example:
                 success: false
                 error: user not found
+        "409":
+          description: User Update Conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              examples:
+                duplicateEmail:
+                  summary: Email address already in use by another user
+                  value:
+                    success: false
+                    error: a user with this email address already exists
+                lastAdmin:
+                  summary: Demoting the last admin user
+                  value:
+                    success: false
+                    error: cannot remove the last admin user
         "422":
           description: User Update Validation Error
           content:
@@ -10432,14 +10529,16 @@ paths:
                 error: 2 validation errors occurred
                 errors:
                   - field: password
-                    error: field password is a read only field
+                    error: "read-only field password: this field cannot be written by the user"
                   - field: email
                     error: "missing email: this field is required"
       x-stoplight:
         id: kmdn1lczfy8v1
     delete:
       summary: Delete User
-      description: Delete a user with the specified ID.
+      description: >-
+        Delete a user with the specified ID. Admins cannot delete their own account
+        and the last admin user cannot be deleted.
       operationId: deleteUser
       tags:
         - Users
@@ -10473,6 +10572,23 @@ paths:
               example:
                 success: false
                 error: this endpoint requires authentication
+        "403":
+          description: Forbidden User Delete
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              examples:
+                permission:
+                  summary: Missing users:manage permission
+                  value:
+                    success: false
+                    error: user does not have permission to perform this operation
+                selfDelete:
+                  summary: Admin deleting their own account
+                  value:
+                    success: false
+                    error: you cannot delete your own admin account
         "404":
           description: User Not Found (Cannot Delete)
           content:
@@ -10482,6 +10598,15 @@ paths:
               example:
                 success: false
                 error: user not found
+        "409":
+          description: Deleting the Last Admin User
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorReply"
+              example:
+                success: false
+                error: cannot remove the last admin user
       x-stoplight:
         id: 36fv054ddkv5m
   /v1/users/{userID}/password:

@@ -28,6 +28,10 @@ var (
 	ErrNotAllowed           = errors.New("the requested action is not allowed")
 	ErrExpiredToken         = errors.New("the verification token is expired")
 	ErrNoTransactionPayload = errors.New("no transaction payload found in latest secure envelope")
+	ErrUserEmailExists      = errors.New("a user with this email address already exists")
+	ErrSelfDemotion         = errors.New("you cannot remove your own admin role")
+	ErrSelfDelete           = errors.New("you cannot delete your own admin account")
+	ErrLastAdmin            = errors.New("cannot remove the last admin user")
 )
 
 // Logs the error with c.Error and negotiates the response. If HTML is requested by the

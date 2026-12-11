@@ -329,3 +329,41 @@ func TestResetPasswordLinkScan(t *testing.T) {
 		mockScanner.AssertScanned(t, len(data)-1) // will not scan Signature
 	})
 }
+
+func TestNormalizeEmail(t *testing.T) {
+	testCases := []struct {
+		in       string
+		expected string
+	}{
+		{"jane@example.com", "jane@example.com"},
+		{"Jane.Doe@Example.COM", "jane.doe@example.com"},
+		{"  JANE@example.com\t", "jane@example.com"},
+		{"   ", ""},
+	}
+
+	for i, tc := range testCases {
+		require.Equal(t, tc.expected, models.NormalizeEmail(tc.in), "test case %d failed", i)
+	}
+}
+
+func TestIsAdmin(t *testing.T) {
+	testCases := []struct {
+		role     *models.Role
+		expected bool
+	}{
+		{&models.Role{ID: 1, Title: "Admin"}, true},
+		{&models.Role{ID: 1, Title: "admin"}, true},
+		{&models.Role{ID: 2, Title: "Compliance"}, false},
+		{&models.Role{ID: 3, Title: "Observer"}, false},
+	}
+
+	for i, tc := range testCases {
+		require.Equal(t, tc.expected, tc.role.IsAdmin(), "test case %d: unexpected role admin check", i)
+
+		user := &models.User{}
+		user.SetRole(tc.role)
+		require.Equal(t, tc.expected, user.IsAdmin(), "test case %d: unexpected user admin check", i)
+	}
+
+	require.False(t, (&models.User{}).IsAdmin(), "expected a user without a role not to be an admin")
+}
