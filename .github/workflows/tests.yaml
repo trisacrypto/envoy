@@ -16,16 +16,18 @@ jobs:
     name: Go Lint
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '>=1.26.10'
+          go-version-file: go.mod
+          cache: true
+          cache-dependency-path: go.sum
 
       - name: Install Staticcheck
         run: go install honnef.co/go/tools/cmd/staticcheck@2026.2.2
-
-      - name: Checkout Code
-        uses: actions/checkout@v6
 
       - name: Lint Go Code
         run: staticcheck ./...
@@ -41,23 +43,17 @@ jobs:
       run:
         working-directory: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
+
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '>=1.26.10'
-
-      - name: Cache Speedup
-        uses: actions/cache@v5
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-
-      - name: Checkout Code
-        uses: actions/checkout@v6
-        with:
-          path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
+          go-version-file: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy/go.mod
+          cache: true
+          cache-dependency-path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy/go.sum
 
       - name: Install Dependencies
         run: |
@@ -79,23 +75,17 @@ jobs:
       run:
         working-directory: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
+
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version: '>=1.26.10'
-
-      - name: Cache Speedup
-        uses: actions/cache@v5
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
-          restore-keys: |
-            ${{ runner.os }}-go-
-
-      - name: Checkout Code
-        uses: actions/checkout@v6
-        with:
-          path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy
+          go-version-file: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy/go.mod
+          cache: true
+          cache-dependency-path: ${{ env.GOPATH }}/src/github.com/trisacrypto/envoy/go.sum
 
       - name: Install Dependencies
         run: |

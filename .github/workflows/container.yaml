@@ -19,14 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Set Environment
         id: vars
         run: |
-          echo "tag=${GITHUB_REF#refs/*/}" >> $GITHUB_OUTPUT
-          echo "revision=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-          echo "build_date=$(date -u +%Y-%m-%d)" >> $GITHUB_OUTPUT
+          {
+            echo "tag=${GITHUB_REF#refs/*/}"
+            echo "revision=$(git rev-parse --short HEAD)"
+            echo "build_date=$(date -u +%Y-%m-%d)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Docker Metadata
         id: meta
