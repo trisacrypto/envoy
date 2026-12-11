@@ -3,9 +3,15 @@ package web_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v4"
 	dirapi "github.com/trisacrypto/directory/pkg/bff/api/v1"
 
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
@@ -421,4 +427,176 @@ func (w *webTestSuite) TestDeleteUser() {
 		require.ErrorContains(err, "cannot remove the last admin user", "expected a last admin error message")
 		tx.AssertRollback(w.T())
 	})
+}
+
+// Makes a raw request to the users API authenticated with an API key that has the
+// specified permissions (or unauthenticated if permissions is nil). The body is sent
+// as is so that malformed requests can be tested. If htmx is true, the request is
+// made as an htmx request from the UI.
+func (w *webTestSuite) doUsersRequest(method, path, body string, permissions []string, htmx bool) (rep *http.Response, out map[string]any) {
+	require := w.Require()
+
+	req, err := http.NewRequest(method, w.tsrv.URL+path, strings.NewReader(body))
+	require.NoError(err, "could not create users request")
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	if htmx {
+		req.Header.Set("HX-Request", "true")
+	}
+
+	if permissions != nil {
+		access, _, err := w.s.Issuer().CreateTokens(&auth.Claims{
+			ClientID:         "webTestSuite",
+			Permissions:      permissions,
+			RegisteredClaims: jwt.RegisteredClaims{Subject: "k" + ulid.MakeSecure().String()},
+		})
+		require.NoError(err, "could not create access token")
+		req.Header.Set("Authorization", "Bearer "+access)
+	}
+
+	rep, err = w.tsrv.Client().Do(req)
+	require.NoError(err, "could not execute users request")
+	defer rep.Body.Close()
+
+	// NOTE: the body is decoded regardless of the Content-Type because c.BindJSON sets
+	// a text/plain content type on parse errors before the handler writes JSON.
+	data, err := io.ReadAll(rep.Body)
+	require.NoError(err, "could not read users reply")
+
+	out = make(map[string]any)
+	if len(data) > 0 {
+		require.NoError(json.Unmarshal(data, &out), "could not decode users reply")
+	}
+	return rep, out
+}
+
+func (w *webTestSuite) TestUserRequestValidation() {
+	require := w.Require()
+	manage := []string{"users:view", "users:manage"}
+	userID := ulid.MakeSecure()
+	userPath := "/v1/users/" + userID.String()
+
+	// Returns a valid user request body with the specified fields replaced.
+	body := func(fields map[string]any) string {
+		in := map[string]any{"id": userID.String(), "name": "Jane Doe", "email": "jane@example.com", "role": "compliance"}
+		for key, val := range fields {
+			if val == nil {
+				delete(in, key)
+			} else {
+				in[key] = val
+			}
+		}
+
+		data, err := json.Marshal(in)
+		require.NoError(err, "could not marshal request body")
+		return string(data)
+	}
+
+	testCases := []struct {
+		name   string
+		method string
+		path   string
+		body   string
+		status int
+		err    string
+	}{
+		// Update user
+		{"UpdateInvalidULID", http.MethodPut, "/v1/users/notanid", body(nil), http.StatusNotFound, "user not found"},
+		{"UpdateMalformedJSON", http.MethodPut, userPath, `{"name": `, http.StatusBadRequest, "could not parse user data"},
+		{"UpdateMissingID", http.MethodPut, userPath, body(map[string]any{"id": nil}), http.StatusBadRequest, "id required for this resource"},
+		{"UpdateIDMismatch", http.MethodPut, userPath, body(map[string]any{"id": ulid.MakeSecure().String()}), http.StatusBadRequest, "resource id does not match target"},
+		{"UpdateMissingEmail", http.MethodPut, userPath, body(map[string]any{"email": nil}), http.StatusUnprocessableEntity, "missing email: this field is required"},
+		{"UpdateInvalidEmail", http.MethodPut, userPath, body(map[string]any{"email": "jane"}), http.StatusUnprocessableEntity, "invalid field email: must be a valid email address"},
+		{"UpdateDisplayNameEmail", http.MethodPut, userPath, body(map[string]any{"email": "Jane <jane@example.com>"}), http.StatusUnprocessableEntity, "invalid field email: must be a valid email address"},
+		{"UpdateMissingRole", http.MethodPut, userPath, body(map[string]any{"role": nil}), http.StatusUnprocessableEntity, "missing role: this field is required"},
+		{"UpdateReadOnlyPassword", http.MethodPut, userPath, body(map[string]any{"password": "Supersecret1!"}), http.StatusUnprocessableEntity, "read-only field password: this field cannot be written by the user"},
+		{"UpdateReadOnlyLastLogin", http.MethodPut, userPath, body(map[string]any{"last_login": time.Now().Format(time.RFC3339)}), http.StatusUnprocessableEntity, "read-only field last_login: this field cannot be written by the user"},
+
+		// Create user
+		{"CreateMalformedJSON", http.MethodPost, "/v1/users", `{"name": `, http.StatusBadRequest, ""},
+		{"CreateInvalidEmail", http.MethodPost, "/v1/users", body(map[string]any{"id": nil, "email": "jane@"}), http.StatusUnprocessableEntity, "invalid field email: must be a valid email address"},
+		{"CreateMissingRole", http.MethodPost, "/v1/users", body(map[string]any{"id": nil, "role": nil}), http.StatusUnprocessableEntity, "missing role: this field is required"},
+		{"CreateUnknownRole", http.MethodPost, "/v1/users", body(map[string]any{"id": nil, "role": "superuser"}), http.StatusBadRequest, "unknown role"},
+
+		// Delete user
+		{"DeleteInvalidULID", http.MethodDelete, "/v1/users/notanid", "", http.StatusNotFound, "user not found"},
+	}
+
+	for _, tc := range testCases {
+		w.Run(tc.name, func() {
+			w.store.OnLookupRole = onLookupRole
+
+			rep, out := w.doUsersRequest(tc.method, tc.path, tc.body, manage, false)
+			require.Equal(tc.status, rep.StatusCode, "unexpected status code for %s", tc.name)
+			if tc.err != "" {
+				require.Contains(out["error"], tc.err, "unexpected error message for %s", tc.name)
+			}
+
+			// Invalid requests must be rejected before any database transaction is started.
+			w.store.AssertCalls(w.T(), "Begin", 0)
+			w.store.AssertCalls(w.T(), "CreateUser", 0)
+		})
+	}
+}
+
+func (w *webTestSuite) TestUserRequestPermissions() {
+	require := w.Require()
+	userID := ulid.MakeSecure()
+	userPath := "/v1/users/" + userID.String()
+	updateBody := `{"id": "` + userID.String() + `", "name": "Jane Doe", "email": "jane@example.com", "role": "compliance"}`
+	createBody := `{"name": "Jane Doe", "email": "jane@example.com", "role": "compliance"}`
+
+	testCases := []struct {
+		name        string
+		method      string
+		path        string
+		body        string
+		permissions []string
+		status      int
+	}{
+		{"CreateUnauthenticated", http.MethodPost, "/v1/users", createBody, nil, http.StatusUnauthorized},
+		{"CreateViewOnly", http.MethodPost, "/v1/users", createBody, []string{"users:view"}, http.StatusForbidden},
+		{"UpdateUnauthenticated", http.MethodPut, userPath, updateBody, nil, http.StatusUnauthorized},
+		{"UpdateViewOnly", http.MethodPut, userPath, updateBody, []string{"users:view"}, http.StatusForbidden},
+		{"UpdateOtherPermissions", http.MethodPut, userPath, updateBody, []string{"counterparties:manage", "accounts:manage"}, http.StatusForbidden},
+		{"DeleteUnauthenticated", http.MethodDelete, userPath, "", nil, http.StatusUnauthorized},
+		{"DeleteViewOnly", http.MethodDelete, userPath, "", []string{"users:view"}, http.StatusForbidden},
+	}
+
+	for _, tc := range testCases {
+		w.Run(tc.name, func() {
+			rep, _ := w.doUsersRequest(tc.method, tc.path, tc.body, tc.permissions, false)
+			require.Equal(tc.status, rep.StatusCode, "unexpected status code for %s", tc.name)
+
+			// Unauthorized requests must never reach the database.
+			w.store.AssertCalls(w.T(), "Begin", 0)
+			w.store.AssertCalls(w.T(), "CreateUser", 0)
+		})
+	}
+}
+
+// The test server has the UI disabled so htmx requests are rejected with a 503; this
+// test calls the handler directly with an htmx request instead.
+func (w *webTestSuite) TestUpdateUserHTMX() {
+	require := w.Require()
+	userID := ulid.MakeSecure()
+	tx := w.existingUserTx(userID, complianceRole)
+
+	body := `{"id": "` + userID.String() + `", "name": "Jane Doe", "email": "Jane.Doe@Example.com", "role": "observer"}`
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPut, "/v1/users/"+userID.String(), strings.NewReader(body))
+	c.Request.Header.Set("Content-Type", "application/json")
+	c.Request.Header.Set("HX-Request", "true")
+	c.Params = gin.Params{{Key: "id", Value: userID.String()}}
+
+	w.s.UpdateUser(c)
+	c.Writer.WriteHeaderNow()
+
+	rep := rec.Result()
+	require.Equal(http.StatusNoContent, rep.StatusCode, "expected no content for a successful htmx update")
+	require.Equal("users-updated", rep.Header.Get("HX-Trigger"), "expected the users list to be refreshed after an htmx update")
+	tx.AssertCommit(w.T())
 }

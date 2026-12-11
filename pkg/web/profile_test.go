@@ -226,3 +226,44 @@ func (w *webTestSuite) TestDeleteProfile() {
 		require.Equal(http.StatusInternalServerError, rep.StatusCode, "expected a 500 if the transaction cannot be committed")
 	})
 }
+
+func (w *webTestSuite) TestUpdateProfileValidation() {
+	require := w.Require()
+	userID := ulid.MakeSecure()
+
+	w.Run("APIRequest", func() {
+		// Profile endpoints are UI-only so JSON API requests are not acceptable.
+		body, err := json.Marshal(&api.User{Name: "Jane Doe", Email: "jane@example.com"})
+		require.NoError(err, "could not marshal profile request body")
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPut, "/v1/profile", bytes.NewReader(body))
+		c.Request.Header.Set("Content-Type", "application/json")
+		c.Request.Header.Set("Accept", "application/json")
+		c.Set(auth.ContextUserClaims, userClaims(userID))
+
+		w.s.UpdateProfile(c)
+		require.Equal(http.StatusNotAcceptable, rec.Code, "expected a 406 for a JSON API request")
+		w.store.AssertCalls(w.T(), "Begin", 0)
+	})
+
+	testCases := []struct {
+		name string
+		in   *api.User
+		err  string
+	}{
+		{"MissingEmail", &api.User{Name: "Jane Doe", Role: "compliance"}, "missing email: this field is required"},
+		{"InvalidEmail", &api.User{Name: "Jane Doe", Email: "jane@", Role: "compliance"}, "invalid field email: must be a valid email address"},
+		{"ReadOnlyPassword", &api.User{Name: "Jane Doe", Email: "jane@example.com", Password: "Supersecret1!", Role: "compliance"}, "read-only field password: this field cannot be written by the user"},
+	}
+
+	for _, tc := range testCases {
+		w.Run(tc.name, func() {
+			rep, out := w.doProfileRequest(userClaims(userID), http.MethodPut, tc.in)
+			require.Equal(http.StatusUnprocessableEntity, rep.StatusCode, "expected a 422 for %s", tc.name)
+			require.Contains(out["error"], tc.err, "unexpected error message for %s", tc.name)
+			w.store.AssertCalls(w.T(), "Begin", 0)
+		})
+	}
+}
