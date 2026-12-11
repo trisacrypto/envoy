@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -89,8 +90,10 @@ func NewUserList(page *models.UserPage) (out *UserList, err error) {
 }
 
 func (u *User) Validate() (err error) {
-	if u.Email == "" {
+	if email := strings.TrimSpace(u.Email); email == "" {
 		err = ValidationError(err, MissingField("email"))
+	} else if !ValidEmail(email) {
+		err = ValidationError(err, IncorrectField("email", "must be a valid email address"))
 	}
 
 	if u.Password != "" {
@@ -118,7 +121,7 @@ func (u *User) Model() (model *models.User, err error) {
 			Modified: u.Modified,
 		},
 		Name:  sql.NullString{String: u.Name, Valid: u.Name != ""},
-		Email: u.Email,
+		Email: NormalizeEmail(u.Email),
 	}
 
 	if u.LastLogin != nil {
@@ -129,6 +132,23 @@ func (u *User) Model() (model *models.User, err error) {
 	}
 
 	return model, nil
+}
+
+// NormalizeEmail trims whitespace and lowercases an email address so that user emails
+// are stored and compared case-insensitively.
+func NormalizeEmail(email string) string {
+	return strings.ToLower(strings.TrimSpace(email))
+}
+
+// ValidEmail returns true if the email is a bare RFC 5322 address (e.g. user@example.com).
+// Addresses with display names (e.g. "Jane Doe <jane@example.com>") are not valid since
+// only the address itself should be stored as the user's email.
+func ValidEmail(email string) bool {
+	addr, err := mail.ParseAddress(email)
+	if err != nil {
+		return false
+	}
+	return addr.Address == email
 }
 
 func (u *User) Gravatar() string {

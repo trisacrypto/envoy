@@ -101,7 +101,7 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 
 	// The only thing the user can update with this form is their name and email address.
 	user.Name = sql.NullString{String: in.Name, Valid: in.Name != ""}
-	user.Email = in.Email
+	user.Email = api.NormalizeEmail(in.Email)
 
 	if err = s.store.UpdateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateProfile()"},
