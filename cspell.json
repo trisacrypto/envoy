@@ -1,0 +1,79 @@
+{
+    "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
+    "version": "0.2",
+    "language": "en",
+    "ignorePaths": [
+        "go.mod",
+        "go.sum"
+    ],
+    "ignoreRandomStrings": true,
+    "patterns": [
+        {
+            "name": "GoImportBlock",
+            "pattern": "/^import\\s*\\([\\s\\S]*?^\\)/gm",
+            "description": "Multi-line Go import ( ... ) block"
+        },
+        {
+            "name": "GoImportLine",
+            "pattern": "/^import\\s+[^(\\s].*$/gm",
+            "description": "Single line Go import statement"
+        },
+        {
+            "name": "GoErrArgsVars",
+            "pattern": "/\\b(?:[a-z](?:err|args)|(?:err|args)[a-z])\\b/gi",
+            "description": "Go variable names with a single character before or after err or args (e.g. perr, errc, nargs, argsv)"
+        }
+    ],
+    "ignoreRegExpList": [
+        "/\\b[0-9A-HJKMNP-TV-Z]{26}\\b/gi",
+        "/\\bu[0-9A-HJKMNP-TV-Z]{26}\\b/gi"
+    ],
+    "languageSettings": [
+        {
+            "languageId": "go",
+            "ignoreRegExpList": [
+                "GoImportBlock",
+                "GoImportLine",
+                "GoErrArgsVars"
+            ]
+        }
+    ],
+    "words": [
+        "TRISA",
+        "TRP",
+        "godotenv",
+        "IVMS",
+        "keyid",
+        "openvasp",
+        "pwreset",
+        "rsaoeap",
+        "srcdb",
+        "srctx",
+        "syncd",
+        "traddr",
+        "Txns",
+        "Usagef",
+        "staticcheck",
+        "govulncheck",
+        "slugified",
+        "htmx",
+        "subtest",
+        "subtests",
+    ],
+    "ignoreWords": [
+        "bufconn",
+        "CRAMMD",
+        "dberr",
+        "dstdb",
+        "dsttx",
+        "emailre",
+        "jszack",
+        "oklog",
+        "Szack",
+        "trisatest",
+        "tsrv",
+        "vaspbot",
+        "buildx",
+        "stretchr",
+    ]
+}
