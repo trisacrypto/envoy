@@ -12,6 +12,7 @@ import (
 
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/models"
+	"github.com/trisacrypto/envoy/pkg/store/txn"
 	"github.com/trisacrypto/envoy/pkg/web/api/v1"
 	"github.com/trisacrypto/envoy/pkg/web/auth/passwords"
 	"github.com/trisacrypto/envoy/pkg/web/htmx"
@@ -260,29 +261,47 @@ func (s *Server) UpdateUser(c *gin.Context) {
 		return
 	}
 
-	// Extract the model
-	if user, err = in.Model(); err != nil {
+	// Retrieve, validate, and update the user in a single transaction so that the
+	// update is applied to the current state of the user in the database.
+	var tx txn.Txn
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
 		c.Error(err)
-		c.JSON(http.StatusBadRequest, api.Error(err))
+		c.JSON(http.StatusInternalServerError, api.Error("could not process update user request"))
+		return
+	}
+	defer tx.Rollback()
+
+	// Fetch the existing user so that fields not managed by this endpoint (e.g. the
+	// created and last login timestamps) are preserved and returned in the response.
+	if user, err = tx.RetrieveUser(userID); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("user not found"))
+			return
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not process update user request"))
 		return
 	}
 
 	// Validate the role in the database
-	if role, err = s.store.LookupRole(c.Request.Context(), in.Role); err != nil {
+	if role, err = tx.LookupRole(in.Role); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
 			c.JSON(http.StatusBadRequest, api.Error(api.ValidationError(nil, api.IncorrectField("role", "unknown role - specify one of admin, compliance, or observer"))))
 			return
 		}
 
 		c.Error(err)
-		c.JSON(http.StatusInternalServerError, api.Error("could not process create user request"))
+		c.JSON(http.StatusInternalServerError, api.Error("could not process update user request"))
 		return
 	}
 
-	// Set the role on the user for update
+	// Only the name, email address, and role can be updated by this endpoint.
+	user.Name = sql.NullString{String: in.Name, Valid: in.Name != ""}
+	user.Email = api.NormalizeEmail(in.Email)
 	user.SetRole(role)
 
-	if err = s.store.UpdateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
+	if err = tx.UpdateUser(user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateUser()"},
 	}); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
@@ -299,6 +318,12 @@ func (s *Server) UpdateUser(c *gin.Context) {
 
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not process update user request"))
 		return
 	}
 

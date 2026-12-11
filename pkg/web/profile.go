@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin/binding"
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/models"
+	"github.com/trisacrypto/envoy/pkg/store/txn"
 	api "github.com/trisacrypto/envoy/pkg/web/api/v1"
 	"github.com/trisacrypto/envoy/pkg/web/auth"
 	"github.com/trisacrypto/envoy/pkg/web/auth/passwords"
@@ -60,10 +61,12 @@ func (s *Server) ProfileDetail(c *gin.Context) {
 
 func (s *Server) UpdateProfile(c *gin.Context) {
 	var (
-		err  error
-		user *models.User
-		in   *api.User
-		out  *api.User
+		err    error
+		userID ulid.ULID
+		user   *models.User
+		in     *api.User
+		out    *api.User
+		tx     txn.Txn
 	)
 
 	// Profile requests are only available for logged in users and therefore are UI
@@ -85,8 +88,8 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	// Retreive the user from the request context
-	if user, err = s.retrieveProfile(c); err != nil {
+	// Identify the logged in user from the request claims
+	if userID, err = s.retrieveUserID(c); err != nil {
 		switch {
 		case errors.Is(err, auth.ErrNotAuthorized):
 			c.AbortWithStatusJSON(http.StatusUnauthorized, api.Error(err))
@@ -99,11 +102,31 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 		return
 	}
 
+	// Retrieve and update the user in a single transaction so that the update is
+	// applied to the current state of the user in the database.
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
+		return
+	}
+	defer tx.Rollback()
+
+	if user, err = tx.RetrieveUser(userID); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, api.Error("unable to retrieve profile"))
+		return
+	}
+
 	// The only thing the user can update with this form is their name and email address.
 	user.Name = sql.NullString{String: in.Name, Valid: in.Name != ""}
 	user.Email = api.NormalizeEmail(in.Email)
 
-	if err = s.store.UpdateUser(c.Request.Context(), user, &models.ComplianceAuditLog{
+	if err = tx.UpdateUser(user, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateProfile()"},
 	}); err != nil {
 		switch {
@@ -115,6 +138,12 @@ func (s *Server) UpdateProfile(c *gin.Context) {
 			c.Error(err)
 			c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
 		}
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("unable to update user profile"))
 		return
 	}
 

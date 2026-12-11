@@ -3,28 +3,35 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
+	"github.com/trisacrypto/envoy/pkg/store/mock"
 	"github.com/trisacrypto/envoy/pkg/store/models"
 	api "github.com/trisacrypto/envoy/pkg/web/api/v1"
 	"github.com/trisacrypto/envoy/pkg/web/auth"
 	"go.rtnl.ai/ulid"
 )
 
-// The profile endpoints are UI-only: JSON API requests receive a 406 and the test
-// server has the UI disabled. These tests therefore call the handler directly with a
-// test context containing the logged in user's claims and an htmx request.
-func (w *webTestSuite) doProfileRequest(userID ulid.ULID, method string, in any) (rep *http.Response, out *api.Reply) {
-	require := w.Require()
-
+// Returns claims for a logged in user with the specified ID.
+func userClaims(userID ulid.ULID) *auth.Claims {
 	claims := &auth.Claims{ClientID: "webTestSuite"}
 	claims.SetSubjectID(auth.SubjectUser, userID)
+	return claims
+}
+
+// The profile endpoints are UI-only: JSON API requests receive a 406 and the test
+// server has the UI disabled. These tests therefore call the handler directly with a
+// test context containing the claims and an htmx request. The Accept header requests
+// JSON so that the response can be inspected without rendering the HTML templates.
+func (w *webTestSuite) doProfileRequest(claims *auth.Claims, method string, in any) (rep *http.Response, out map[string]any) {
+	require := w.Require()
 
 	body, err := json.Marshal(in)
 	require.NoError(err, "could not marshal profile request body")
@@ -33,6 +40,7 @@ func (w *webTestSuite) doProfileRequest(userID ulid.ULID, method string, in any)
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(method, "/v1/profile", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
+	c.Request.Header.Set("Accept", "application/json")
 	c.Request.Header.Set("HX-Request", "true")
 	c.Set(auth.ContextUserClaims, claims)
 
@@ -44,43 +52,122 @@ func (w *webTestSuite) doProfileRequest(userID ulid.ULID, method string, in any)
 	}
 
 	rep = rec.Result()
-	out = &api.Reply{}
+	out = make(map[string]any)
 	if strings.HasPrefix(rep.Header.Get("Content-Type"), "application/json") {
-		require.NoError(json.NewDecoder(rep.Body).Decode(out), "could not decode profile reply")
+		require.NoError(json.NewDecoder(rep.Body).Decode(&out), "could not decode profile reply")
 	}
 	return rep, out
 }
 
 func (w *webTestSuite) TestUpdateProfile() {
 	require := w.Require()
-	userID := ulid.MakeSecure()
+	ctx := context.Background()
 
-	onRetrieveUser := func(ctx context.Context, emailOrUserID any) (*models.User, error) {
-		return &models.User{Model: models.Model{ID: userID}, Email: "jane@example.com"}, nil
+	// The logged in user whose profile is being updated by the tests.
+	userID := ulid.MakeSecure()
+	created := time.Date(2025, 1, 15, 12, 0, 0, 0, time.UTC)
+	lastLogin := time.Date(2026, 11, 30, 9, 30, 0, 0, time.UTC)
+
+	// Returns a mock transaction where the logged in user can be retrieved and updated.
+	setupTx := func() *mock.Tx {
+		tx := w.mockTx()
+		tx.OnRetrieveUser = func(emailOrUserID any) (*models.User, error) {
+			if id, ok := emailOrUserID.(ulid.ULID); !ok || id != userID {
+				return nil, dberr.ErrNotFound
+			}
+
+			user := &models.User{
+				Model:     models.Model{ID: userID, Created: created, Modified: lastLogin},
+				Name:      sql.NullString{String: "Jane Smith", Valid: true},
+				Email:     "jane.smith@example.com",
+				Password:  "$argon2id$derived-key",
+				LastLogin: sql.NullTime{Time: lastLogin, Valid: true},
+			}
+			user.SetRole(&models.Role{ID: 2, Title: "Compliance"})
+			return user, nil
+		}
+		tx.OnUpdateUser = func(in *models.User, log *models.ComplianceAuditLog) error {
+			return onUpdateUser(ctx, in, log)
+		}
+		return tx
 	}
 
-	w.Run("DuplicateEmail", func() {
-		var updatedEmail string
-		w.store.OnRetrieveUser = onRetrieveUser
-		w.store.OnUpdateUser = func(ctx context.Context, in *models.User, log *models.ComplianceAuditLog) error {
-			updatedEmail = in.Email
+	w.Run("Success", func() {
+		var updated *models.User
+		tx := setupTx()
+		tx.OnUpdateUser = func(in *models.User, log *models.ComplianceAuditLog) error {
+			updated = in
 			return onUpdateUser(ctx, in, log)
 		}
 
-		rep, out := w.doProfileRequest(userID, http.MethodPut, &api.User{Name: "Jane Doe", Email: " Existing@Example.com ", Role: "observer"})
+		// The role in the request must be ignored: users cannot change their own role.
+		rep, out := w.doProfileRequest(userClaims(userID), http.MethodPut, &api.User{Name: "Jane Doe", Email: " Jane.Doe@Example.com ", Role: "admin"})
+		require.Equal(http.StatusOK, rep.StatusCode, "expected the profile to be updated")
+		require.Equal("Jane Doe", out["name"], "expected the profile name to be changed")
+		require.Equal("jane.doe@example.com", out["email"], "expected the profile email to be normalized")
+		require.Equal("Compliance", out["role"], "expected the user's role not to be changed by a profile update")
+		require.Equal(created.Format(time.RFC3339), out["created"], "expected the created timestamp to be preserved")
+
+		require.NotNil(updated, "expected the transaction to be called to update the user")
+		require.Equal(int64(2), updated.RoleID, "expected the existing role ID to be passed to the store")
+		require.Equal("$argon2id$derived-key", updated.Password, "expected the existing password to be preserved on the model")
+		tx.AssertCommit(w.T())
+		w.store.AssertCalls(w.T(), "UpdateUser", 0)
+	})
+
+	w.Run("DuplicateEmail", func() {
+		tx := setupTx()
+
+		rep, out := w.doProfileRequest(userClaims(userID), http.MethodPut, &api.User{Name: "Jane Doe", Email: " Existing@Example.com ", Role: "compliance"})
 		require.Equal(http.StatusConflict, rep.StatusCode, "expected a 409 conflict for a duplicate email")
-		require.Equal("a user with this email address already exists", out.Error, "expected a duplicate email error message")
-		require.Equal(existingUserEmail, updatedEmail, "expected the email to be normalized before updating the store")
+		require.Equal("a user with this email address already exists", out["error"], "expected a duplicate email error message")
+		tx.AssertRollback(w.T())
 	})
 
 	w.Run("NotFound", func() {
-		w.store.OnRetrieveUser = onRetrieveUser
-		w.store.OnUpdateUser = func(context.Context, *models.User, *models.ComplianceAuditLog) error {
+		var updateCalled bool
+		tx := setupTx()
+		tx.OnUpdateUser = func(*models.User, *models.ComplianceAuditLog) error {
+			updateCalled = true
+			return nil
+		}
+
+		rep, out := w.doProfileRequest(userClaims(ulid.MakeSecure()), http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "compliance"})
+		require.Equal(http.StatusNotFound, rep.StatusCode, "expected a 404 when the logged in user does not exist")
+		require.Equal("profile not found", out["error"], "expected a profile not found error message")
+		require.False(updateCalled, "expected the user not to be updated if it does not exist")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("DeletedBeforeUpdate", func() {
+		tx := setupTx()
+		tx.OnUpdateUser = func(*models.User, *models.ComplianceAuditLog) error {
 			return dberr.ErrNotFound
 		}
 
-		rep, out := w.doProfileRequest(userID, http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "observer"})
+		rep, out := w.doProfileRequest(userClaims(userID), http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "compliance"})
 		require.Equal(http.StatusNotFound, rep.StatusCode, "expected a 404 when the profile is deleted before update")
-		require.Equal("profile not found", out.Error, "expected a profile not found error message")
+		require.Equal("profile not found", out["error"], "expected a profile not found error message")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("APIKeySubject", func() {
+		claims := &auth.Claims{ClientID: "webTestSuite"}
+		claims.SetSubjectID(auth.SubjectAPIKey, ulid.MakeSecure())
+
+		rep, out := w.doProfileRequest(claims, http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "compliance"})
+		require.Equal(http.StatusNotFound, rep.StatusCode, "expected a 404 since API keys do not have a profile")
+		require.Equal("profile not found", out["error"], "expected a profile not found error message")
+		w.store.AssertCalls(w.T(), "Begin", 0)
+	})
+
+	w.Run("CommitFailed", func() {
+		tx := setupTx()
+		tx.OnCommit = func() error {
+			return sql.ErrConnDone
+		}
+
+		rep, _ := w.doProfileRequest(userClaims(userID), http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "compliance"})
+		require.Equal(http.StatusInternalServerError, rep.StatusCode, "expected a 500 if the transaction cannot be committed")
 	})
 }
