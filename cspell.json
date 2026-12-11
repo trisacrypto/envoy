@@ -58,7 +58,7 @@
         "slugified",
         "htmx",
         "subtest",
-        "subtests",
+        "subtests"
     ],
     "ignoreWords": [
         "bufconn",
@@ -74,6 +74,6 @@
         "tsrv",
         "vaspbot",
         "buildx",
-        "stretchr",
+        "stretchr"
     ]
 }
