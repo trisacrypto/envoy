@@ -47,9 +47,15 @@ func (w *webTestSuite) doProfileRequest(claims *auth.Claims, method string, in a
 	switch method {
 	case http.MethodPut:
 		w.s.UpdateProfile(c)
+	case http.MethodDelete:
+		w.s.DeleteProfile(c)
 	default:
 		require.FailNow("unhandled profile request method", "method %s", method)
 	}
+
+	// The gin engine normally writes the header after the handler returns (e.g. for
+	// responses with no body); do that here since the handler is called directly.
+	c.Writer.WriteHeaderNow()
 
 	rep = rec.Result()
 	out = make(map[string]any)
@@ -168,6 +174,55 @@ func (w *webTestSuite) TestUpdateProfile() {
 		}
 
 		rep, _ := w.doProfileRequest(userClaims(userID), http.MethodPut, &api.User{Name: "Jane Doe", Email: "jane@example.com", Role: "compliance"})
+		require.Equal(http.StatusInternalServerError, rep.StatusCode, "expected a 500 if the transaction cannot be committed")
+	})
+}
+
+func (w *webTestSuite) TestDeleteProfile() {
+	require := w.Require()
+	userID := ulid.MakeSecure()
+
+	w.Run("Success", func() {
+		tx := w.existingUserTx(userID, complianceRole)
+
+		rep, _ := w.doProfileRequest(userClaims(userID), http.MethodDelete, nil)
+		require.Equal(http.StatusNoContent, rep.StatusCode, "expected the profile to be deleted")
+		require.Equal("/login", rep.Header.Get("HX-Redirect"), "expected the user to be redirected to the login page")
+		tx.AssertCommit(w.T())
+		w.store.AssertCalls(w.T(), "DeleteUser", 0)
+	})
+
+	w.Run("AdminSelfDelete", func() {
+		var deleteCalled bool
+		tx := w.existingUserTx(userID, adminRole)
+		tx.OnDeleteUser = func(ulid.ULID, *models.ComplianceAuditLog) error {
+			deleteCalled = true
+			return nil
+		}
+
+		rep, out := w.doProfileRequest(userClaims(userID), http.MethodDelete, nil)
+		require.Equal(http.StatusForbidden, rep.StatusCode, "expected a 403 for an admin deleting their own account")
+		require.Equal("you cannot delete your own admin account", out["error"], "expected a self delete error message")
+		require.False(deleteCalled, "expected the admin not to be deleted")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("NotFound", func() {
+		tx := w.existingUserTx(userID, complianceRole)
+
+		rep, out := w.doProfileRequest(userClaims(ulid.MakeSecure()), http.MethodDelete, nil)
+		require.Equal(http.StatusNotFound, rep.StatusCode, "expected a 404 when the logged in user does not exist")
+		require.Equal("profile not found", out["error"], "expected a profile not found error message")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("CommitFailed", func() {
+		tx := w.existingUserTx(userID, complianceRole)
+		tx.OnCommit = func() error {
+			return sql.ErrConnDone
+		}
+
+		rep, _ := w.doProfileRequest(userClaims(userID), http.MethodDelete, nil)
 		require.Equal(http.StatusInternalServerError, rep.StatusCode, "expected a 500 if the transaction cannot be committed")
 	})
 }

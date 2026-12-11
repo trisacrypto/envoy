@@ -164,6 +164,8 @@ func (s *Server) DeleteProfile(c *gin.Context) {
 	var (
 		err    error
 		userID ulid.ULID
+		user   *models.User
+		tx     txn.Txn
 	)
 
 	// Profile requests are only available for logged in users and therefore are UI
@@ -179,11 +181,47 @@ func (s *Server) DeleteProfile(c *gin.Context) {
 		return
 	}
 
+	// Retrieve and delete the user in a single transaction.
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+	defer tx.Rollback()
+
+	if user, err = tx.RetrieveUser(userID); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+
+	// Admins cannot delete their own account.
+	if user.IsAdmin() {
+		c.JSON(http.StatusForbidden, api.Error(ErrSelfDelete))
+		return
+	}
+
 	// Delete the user from the database
 	// TODO: for audit purposes we may simply want to move the user to a revoked table.
-	if err = s.store.DeleteUser(c.Request.Context(), userID, &models.ComplianceAuditLog{
+	if err = tx.DeleteUser(userID, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.DeleteProfile()"},
 	}); err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("profile not found"))
+			return
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error("could not delete user profile"))
 		return
@@ -302,6 +340,13 @@ func (s *Server) retrieveUserID(c *gin.Context) (userID ulid.ULID, err error) {
 	}
 
 	return userID, nil
+}
+
+// Returns true if the request was made by the logged in user with the specified ID.
+// Requests authenticated with an API key are never made by a user.
+func (s *Server) isRequester(c *gin.Context, userID ulid.ULID) bool {
+	requesterID, err := s.retrieveUserID(c)
+	return err == nil && requesterID.Compare(userID) == 0
 }
 
 // Helper method to retrieve the profile being managed by the currently logged in user.

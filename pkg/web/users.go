@@ -296,6 +296,12 @@ func (s *Server) UpdateUser(c *gin.Context) {
 		return
 	}
 
+	// Admins cannot remove their own admin role.
+	if user.IsAdmin() && !role.IsAdmin() && s.isRequester(c, userID) {
+		c.JSON(http.StatusForbidden, api.Error(ErrSelfDemotion))
+		return
+	}
+
 	// Only the name, email address, and role can be updated by this endpoint.
 	user.Name = sql.NullString{String: in.Name, Valid: in.Name != ""}
 	user.Email = api.NormalizeEmail(in.Email)
@@ -313,6 +319,11 @@ func (s *Server) UpdateUser(c *gin.Context) {
 		// only constraint violation expected here is a duplicate email address.
 		if errors.Is(err, dberr.ErrAlreadyExists) {
 			c.JSON(http.StatusConflict, api.Error(ErrUserEmailExists))
+			return
+		}
+
+		if errors.Is(err, dberr.ErrLastAdmin) {
+			c.JSON(http.StatusConflict, api.Error(ErrLastAdmin))
 			return
 		}
 
@@ -351,6 +362,8 @@ func (s *Server) DeleteUser(c *gin.Context) {
 	var (
 		err    error
 		userID ulid.ULID
+		user   *models.User
+		tx     txn.Txn
 	)
 
 	// Parse the userID from the URL
@@ -359,18 +372,51 @@ func (s *Server) DeleteUser(c *gin.Context) {
 		return
 	}
 
-	// Delete the user from the database
-	// TODO: for audit purposes we may simply want to move the user to a revoked table.
-	if err = s.store.DeleteUser(c.Request.Context(), userID, &models.ComplianceAuditLog{
-		ChangeNotes: sql.NullString{Valid: true, String: "Server.DeleteUser()"},
-	}); err != nil {
+	// Retrieve and delete the user in a single transaction.
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not process delete user request"))
+		return
+	}
+	defer tx.Rollback()
+
+	if user, err = tx.RetrieveUser(userID); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
 			c.JSON(http.StatusNotFound, api.Error("user not found"))
 			return
 		}
 
 		c.Error(err)
-		c.JSON(http.StatusInternalServerError, api.Error(err))
+		c.JSON(http.StatusInternalServerError, api.Error("could not process delete user request"))
+		return
+	}
+
+	// Admins cannot delete their own account.
+	if user.IsAdmin() && s.isRequester(c, userID) {
+		c.JSON(http.StatusForbidden, api.Error(ErrSelfDelete))
+		return
+	}
+
+	// Delete the user from the database
+	// TODO: for audit purposes we may simply want to move the user to a revoked table.
+	if err = tx.DeleteUser(userID, &models.ComplianceAuditLog{
+		ChangeNotes: sql.NullString{Valid: true, String: "Server.DeleteUser()"},
+	}); err != nil {
+		switch {
+		case errors.Is(err, dberr.ErrNotFound):
+			c.JSON(http.StatusNotFound, api.Error("user not found"))
+		case errors.Is(err, dberr.ErrLastAdmin):
+			c.JSON(http.StatusConflict, api.Error(ErrLastAdmin))
+		default:
+			c.Error(err)
+			c.JSON(http.StatusInternalServerError, api.Error("could not process delete user request"))
+		}
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error("could not process delete user request"))
 		return
 	}
 

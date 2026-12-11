@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"time"
 
+	dirapi "github.com/trisacrypto/directory/pkg/bff/api/v1"
+
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/mock"
 	"github.com/trisacrypto/envoy/pkg/store/models"
 	"github.com/trisacrypto/envoy/pkg/store/txn"
 	api "github.com/trisacrypto/envoy/pkg/web/api/v1"
+	"github.com/trisacrypto/envoy/pkg/web/auth"
 	"go.rtnl.ai/ulid"
 )
 
@@ -227,5 +230,195 @@ func (w *webTestSuite) TestUpdateUser() {
 		_, err := client.UpdateUser(ctx, &api.User{ID: userID, Name: "Jane Doe", Email: "jane@example.com", Role: "observer"})
 		require.Error(err, "expected a failed commit to return an error")
 		require.Equal(http.StatusInternalServerError, api.ErrorStatus(err), "expected a 500 if the transaction cannot be committed")
+	})
+}
+
+var (
+	adminRole      = &models.Role{ID: 1, Title: "Admin"}
+	complianceRole = &models.Role{ID: 2, Title: "Compliance"}
+)
+
+// Returns an authenticated api.Client for the logged in user with the specified ID.
+// Unlike ClientWithPermissions, requests are made by a user rather than an API key.
+func (w *webTestSuite) ClientAsUser(userID ulid.ULID, permissions []string) api.Client {
+	claims := &auth.Claims{ClientID: "webTestSuite", Permissions: permissions}
+	claims.SetSubjectID(auth.SubjectUser, userID)
+
+	access, _, err := w.s.Issuer().CreateTokens(claims)
+	w.Require().NoError(err, "could not create user access token")
+
+	client, err := api.New(w.tsrv.URL, api.WithClient(w.tsrv.Client()), api.WithCreds(dirapi.Token(access)))
+	w.Require().NoError(err, "could not create user api client")
+	return client
+}
+
+// Returns a mock transaction with a single existing user with the specified role that
+// can be retrieved, updated, and deleted.
+func (w *webTestSuite) existingUserTx(userID ulid.ULID, role *models.Role) *mock.Tx {
+	tx := w.mockTx()
+	tx.OnRetrieveUser = func(emailOrUserID any) (*models.User, error) {
+		if id, ok := emailOrUserID.(ulid.ULID); !ok || id != userID {
+			return nil, dberr.ErrNotFound
+		}
+
+		user := &models.User{
+			Model: models.Model{ID: userID, Created: time.Now().Add(-24 * time.Hour)},
+			Name:  sql.NullString{String: "Jane Smith", Valid: true},
+			Email: "jane.smith@example.com",
+		}
+		user.SetRole(role)
+		return user, nil
+	}
+	tx.OnLookupRole = func(role string) (*models.Role, error) {
+		return onLookupRole(context.Background(), role)
+	}
+	tx.OnUpdateUser = func(in *models.User, log *models.ComplianceAuditLog) error {
+		return onUpdateUser(context.Background(), in, log)
+	}
+	tx.OnDeleteUser = func(id ulid.ULID, log *models.ComplianceAuditLog) error {
+		if id != userID {
+			return dberr.ErrNotFound
+		}
+		return nil
+	}
+	return tx
+}
+
+func (w *webTestSuite) TestUpdateUserAdminProtections() {
+	require := w.Require()
+	permissions := []string{"users:view", "users:manage"}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	userID := ulid.MakeSecure()
+	demote := &api.User{ID: userID, Name: "Jane Smith", Email: "jane.smith@example.com", Role: "compliance"}
+
+	w.Run("SelfDemotion", func() {
+		var updateCalled bool
+		tx := w.existingUserTx(userID, adminRole)
+		tx.OnUpdateUser = func(*models.User, *models.ComplianceAuditLog) error {
+			updateCalled = true
+			return nil
+		}
+
+		_, err := w.ClientAsUser(userID, permissions).UpdateUser(ctx, demote)
+		require.Error(err, "expected an admin removing their own admin role to be rejected")
+		require.Equal(http.StatusForbidden, api.ErrorStatus(err), "expected a 403 for self-demotion")
+		require.ErrorContains(err, "you cannot remove your own admin role", "expected a self-demotion error message")
+		require.False(updateCalled, "expected the user not to be updated on self-demotion")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("SelfUpdateAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+
+		in := &api.User{ID: userID, Name: "Jane Doe", Email: "jane.doe@example.com", Role: "admin"}
+		out, err := w.ClientAsUser(userID, permissions).UpdateUser(ctx, in)
+		require.NoError(err, "expected an admin to be able to update their own name and email")
+		require.Equal("Admin", out.Role, "expected the admin role to be unchanged")
+		tx.AssertCommit(w.T())
+	})
+
+	w.Run("DemoteOtherAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+
+		out, err := w.ClientAsUser(ulid.MakeSecure(), permissions).UpdateUser(ctx, demote)
+		require.NoError(err, "expected an admin to be able to demote another admin")
+		require.Equal("Compliance", out.Role, "expected the user to be demoted to compliance")
+		tx.AssertCommit(w.T())
+	})
+
+	w.Run("APIKeyDemoteAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+
+		out, err := w.ClientWithPermissions(permissions).UpdateUser(ctx, demote)
+		require.NoError(err, "expected an API key to be able to demote an admin")
+		require.Equal("Compliance", out.Role, "expected the user to be demoted to compliance")
+		tx.AssertCommit(w.T())
+	})
+
+	w.Run("LastAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+		tx.OnUpdateUser = func(*models.User, *models.ComplianceAuditLog) error {
+			return dberr.ErrLastAdmin
+		}
+
+		_, err := w.ClientWithPermissions(permissions).UpdateUser(ctx, demote)
+		require.Error(err, "expected demoting the last admin to be rejected")
+		require.Equal(http.StatusConflict, api.ErrorStatus(err), "expected a 409 when demoting the last admin")
+		require.ErrorContains(err, "cannot remove the last admin user", "expected a last admin error message")
+		tx.AssertRollback(w.T())
+	})
+}
+
+func (w *webTestSuite) TestDeleteUser() {
+	require := w.Require()
+	permissions := []string{"users:view", "users:manage"}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	userID := ulid.MakeSecure()
+
+	w.Run("Success", func() {
+		tx := w.existingUserTx(userID, complianceRole)
+
+		err := w.ClientWithPermissions(permissions).DeleteUser(ctx, userID)
+		require.NoError(err, "expected the user to be deleted")
+		tx.AssertCommit(w.T())
+		w.store.AssertCalls(w.T(), "DeleteUser", 0)
+	})
+
+	w.Run("NotFound", func() {
+		var deleteCalled bool
+		tx := w.existingUserTx(userID, complianceRole)
+		tx.OnDeleteUser = func(ulid.ULID, *models.ComplianceAuditLog) error {
+			deleteCalled = true
+			return nil
+		}
+
+		err := w.ClientWithPermissions(permissions).DeleteUser(ctx, ulid.MakeSecure())
+		require.Error(err, "expected deleting a missing user to fail")
+		require.Equal(http.StatusNotFound, api.ErrorStatus(err), "expected a 404 for a missing user")
+		require.False(deleteCalled, "expected no delete for a missing user")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("SelfDeleteAdmin", func() {
+		var deleteCalled bool
+		tx := w.existingUserTx(userID, adminRole)
+		tx.OnDeleteUser = func(ulid.ULID, *models.ComplianceAuditLog) error {
+			deleteCalled = true
+			return nil
+		}
+
+		err := w.ClientAsUser(userID, permissions).DeleteUser(ctx, userID)
+		require.Error(err, "expected an admin deleting their own account to be rejected")
+		require.Equal(http.StatusForbidden, api.ErrorStatus(err), "expected a 403 for an admin deleting their own account")
+		require.ErrorContains(err, "you cannot delete your own admin account", "expected a self delete error message")
+		require.False(deleteCalled, "expected the admin not to be deleted")
+		tx.AssertRollback(w.T())
+	})
+
+	w.Run("DeleteOtherAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+
+		err := w.ClientAsUser(ulid.MakeSecure(), permissions).DeleteUser(ctx, userID)
+		require.NoError(err, "expected an admin to be able to delete another admin")
+		tx.AssertCommit(w.T())
+	})
+
+	w.Run("LastAdmin", func() {
+		tx := w.existingUserTx(userID, adminRole)
+		tx.OnDeleteUser = func(ulid.ULID, *models.ComplianceAuditLog) error {
+			return dberr.ErrLastAdmin
+		}
+
+		err := w.ClientWithPermissions(permissions).DeleteUser(ctx, userID)
+		require.Error(err, "expected deleting the last admin to be rejected")
+		require.Equal(http.StatusConflict, api.ErrorStatus(err), "expected a 409 when deleting the last admin")
+		require.ErrorContains(err, "cannot remove the last admin user", "expected a last admin error message")
+		tx.AssertRollback(w.T())
 	})
 }

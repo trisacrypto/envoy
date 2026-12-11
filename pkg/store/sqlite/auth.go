@@ -225,11 +225,20 @@ func (t *Tx) UpdateUser(user *models.User, auditLog *models.ComplianceAuditLog) 
 	user.Email = models.NormalizeEmail(user.Email)
 	user.Modified = time.Now()
 
+	var nAdmins int64
+	if nAdmins, err = t.countAdmins(); err != nil {
+		return err
+	}
+
 	var result sql.Result
 	if result, err = t.tx.Exec(updateUserSQL, user.Params()...); err != nil {
 		return dbe(err)
 	} else if nRows, _ := result.RowsAffected(); nRows == 0 {
 		return dberr.ErrNotFound
+	}
+
+	if err = t.checkAdminRemains(nAdmins); err != nil {
+		return err
 	}
 
 	// Fill the audit log and create it
@@ -336,11 +345,20 @@ func (s *Store) DeleteUser(ctx context.Context, userID ulid.ULID, auditLog *mode
 }
 
 func (t *Tx) DeleteUser(userID ulid.ULID, auditLog *models.ComplianceAuditLog) (err error) {
+	var nAdmins int64
+	if nAdmins, err = t.countAdmins(); err != nil {
+		return err
+	}
+
 	var result sql.Result
 	if result, err = t.tx.Exec(deleteUserSQL, sql.Named("id", userID)); err != nil {
 		return dbe(err)
 	} else if nRows, _ := result.RowsAffected(); nRows == 0 {
 		return dberr.ErrNotFound
+	}
+
+	if err = t.checkAdminRemains(nAdmins); err != nil {
+		return err
 	}
 
 	// Fill the audit log and create it
@@ -357,6 +375,37 @@ func (t *Tx) DeleteUser(userID ulid.ULID, auditLog *models.ComplianceAuditLog) (
 		return err
 	}
 
+	return nil
+}
+
+const countAdminsSQL = "SELECT COUNT(*) FROM users u JOIN roles r ON u.role_id=r.id WHERE r.title=:admin COLLATE NOCASE"
+
+// Returns the number of users that currently have the admin role.
+func (t *Tx) countAdmins() (nAdmins int64, err error) {
+	if err = t.tx.QueryRow(countAdminsSQL, sql.Named("admin", models.RoleAdmin)).Scan(&nAdmins); err != nil {
+		return 0, dbe(err)
+	}
+	return nAdmins, nil
+}
+
+// Ensures that a change to the users table did not remove the last admin user. The
+// previous number of admins must be counted in the same transaction before the change
+// is made. If there were no admins before the change then no error is returned so that
+// a database without admins can still be modified. Returns ErrLastAdmin if the change
+// removed the last admin, in which case the transaction must be rolled back.
+func (t *Tx) checkAdminRemains(prevAdmins int64) (err error) {
+	if prevAdmins == 0 {
+		return nil
+	}
+
+	var nAdmins int64
+	if nAdmins, err = t.countAdmins(); err != nil {
+		return err
+	}
+
+	if nAdmins == 0 {
+		return dberr.ErrLastAdmin
+	}
 	return nil
 }
 

@@ -1045,3 +1045,106 @@ func (s *storeTestSuite) TestUpdateUser_FailureDuplicateEmail() {
 	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
 	require.ErrorIs(err, errors.ErrAlreadyExists, "expected duplicate email to be rejected regardless of case")
 }
+
+// Creates an additional admin user in the database and returns it.
+func (s *storeTestSuite) createAdmin(email string) *models.User {
+	require := s.Require()
+
+	user := mock.GetSampleUser(false)
+	user.ID = ulid.Zero
+	user.Email = email
+	user.Password = "$argon2id$" + email
+	user.RoleID = 1
+
+	err := s.store.CreateUser(s.ActorContext(), user, &models.ComplianceAuditLog{})
+	require.NoError(err, "could not create additional admin user")
+	return user
+}
+
+func (s *storeTestSuite) TestUpdateUser_FailureLastAdmin() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected to retrieve the only admin user in the fixtures")
+	require.True(user.IsAdmin(), "expected fixture user to be an admin")
+
+	user.RoleID = 2
+	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.ErrorIs(err, errors.ErrLastAdmin, "expected demoting the last admin to be rejected")
+
+	cmp, err := s.store.RetrieveUser(ctx, user.ID)
+	require.NoError(err, "expected to retrieve the admin user after the failed update")
+	require.True(cmp.IsAdmin(), "expected the admin role to be unchanged after the failed update")
+
+	ok := s.AssertAuditLogCount(map[string]int{})
+	require.True(ok, "expected no audit log for the rolled back update")
+}
+
+func (s *storeTestSuite) TestUpdateUser_DemoteAdmin() {
+	require := s.Require()
+	ctx := s.ActorContext()
+	s.createAdmin("second.admin@example.com")
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected to retrieve the fixture admin user")
+
+	user.RoleID = 2
+	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.NoError(err, "expected an admin to be demoted when another admin remains")
+
+	cmp, err := s.store.RetrieveUser(ctx, user.ID)
+	require.NoError(err, "expected to retrieve the demoted user")
+	require.False(cmp.IsAdmin(), "expected the user to no longer be an admin")
+}
+
+func (s *storeTestSuite) TestUpdateUser_NoAdmins() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	// Remove all admins directly so the database starts without any admin users.
+	tx, err := s.store.BeginTx(ctx, nil)
+	require.NoError(err, "could not begin transaction")
+	_, err = tx.Exec("UPDATE users SET role_id=2 WHERE role_id=1")
+	require.NoError(err, "could not remove admin users from the fixtures")
+	require.NoError(tx.Commit(), "could not commit transaction")
+
+	user, err := s.store.RetrieveUser(ctx, "observer@example.com")
+	require.NoError(err, "expected to retrieve the observer user")
+
+	user.Name.String, user.Name.Valid = "Updated Observer", true
+	err = s.store.UpdateUser(ctx, user, &models.ComplianceAuditLog{})
+	require.NoError(err, "expected users to be updatable when there were no admins before the change")
+}
+
+func (s *storeTestSuite) TestDeleteUser_FailureLastAdmin() {
+	require := s.Require()
+	ctx := s.ActorContext()
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected to retrieve the only admin user in the fixtures")
+
+	err = s.store.DeleteUser(ctx, user.ID, &models.ComplianceAuditLog{})
+	require.ErrorIs(err, errors.ErrLastAdmin, "expected deleting the last admin to be rejected")
+
+	_, err = s.store.RetrieveUser(ctx, user.ID)
+	require.NoError(err, "expected the admin user to still exist after the failed delete")
+
+	ok := s.AssertAuditLogCount(map[string]int{})
+	require.True(ok, "expected no audit log for the rolled back delete")
+}
+
+func (s *storeTestSuite) TestDeleteUser_Admin() {
+	require := s.Require()
+	ctx := s.ActorContext()
+	s.createAdmin("second.admin@example.com")
+
+	user, err := s.store.RetrieveUser(ctx, "admin@example.com")
+	require.NoError(err, "expected to retrieve the fixture admin user")
+
+	err = s.store.DeleteUser(ctx, user.ID, &models.ComplianceAuditLog{})
+	require.NoError(err, "expected an admin to be deleted when another admin remains")
+
+	_, err = s.store.RetrieveUser(ctx, user.ID)
+	require.ErrorIs(err, errors.ErrNotFound, "expected the deleted admin to no longer exist")
+}

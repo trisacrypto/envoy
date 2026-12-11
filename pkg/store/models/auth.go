@@ -40,6 +40,10 @@ type Role struct {
 	permissions []*Permission
 }
 
+// RoleAdmin is the title of the role with full access and all permissions. At least
+// one user must have the admin role so that users can still be managed.
+const RoleAdmin = "Admin"
+
 type Permission struct {
 	ID          int64
 	Title       string
@@ -62,6 +66,15 @@ func (u User) Role() (*Role, error) {
 		return nil, errors.ErrMissingAssociation
 	}
 	return u.role, nil
+}
+
+// IsAdmin returns true if the user's role is the admin role. If the role has not been
+// set on the user then false is returned.
+func (u User) IsAdmin() bool {
+	if u.role == nil {
+		return false
+	}
+	return u.role.IsAdmin()
 }
 
 func (u *User) SetRole(role *Role) {
@@ -90,6 +103,11 @@ func (r Role) Permissions() ([]*Permission, error) {
 		return nil, errors.ErrMissingAssociation
 	}
 	return r.permissions, nil
+}
+
+// IsAdmin returns true if this is the admin role.
+func (r *Role) IsAdmin() bool {
+	return strings.EqualFold(r.Title, RoleAdmin)
 }
 
 func (r *Role) SetPermissions(permissions []*Permission) {

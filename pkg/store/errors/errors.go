@@ -25,6 +25,7 @@ var (
 	ErrNullString         = errors.New("cannot apply string method to a null value")
 	ErrMissingValue       = errors.New("missing a required record value")
 	ErrMissingActor       = errors.New("missing actor metadata")
+	ErrLastAdmin          = errors.New("cannot remove the last admin user")
 )
 
 var (
