@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -8,6 +10,18 @@ import (
 	"github.com/trisacrypto/envoy/pkg/config"
 	"go.rtnl.ai/confire"
 )
+
+// Daybreak license credentials for tests; the secret is 32 random bytes encoded as
+// base64 without padding, the format shown on the Daybreak license credentials page.
+const (
+	testDaybreakClientID     = "01JFB2Y5Z8M3Q4R6S7T9V0W1XA"
+	testDaybreakClientSecret = "EXKlPTX0N6jYr+yNX7IbACxKNuBFhDexo0YkK5NU+Z0"
+)
+
+// Returns n bytes encoded as base64 without padding to test the client secret length.
+func encodedSecret(n int) string {
+	return base64.RawStdEncoding.EncodeToString([]byte(strings.Repeat("s", n)))
+}
 
 func TestSunriseConfig(t *testing.T) {
 	t.Run("InviteURL", func(t *testing.T) {
@@ -62,9 +76,9 @@ func TestDaybreakConfig(t *testing.T) {
 		return config.DaybreakConfig{
 			Enabled:      true,
 			Endpoint:     "https://daybreaks.directory",
-			ClientID:     "1234567890",
-			ClientSecret: "0987654321",
-			SyncInterval: 5 * time.Minute,
+			ClientID:     testDaybreakClientID,
+			ClientSecret: testDaybreakClientSecret,
+			SyncInterval: 1 * time.Hour,
 			SyncJitter:   1 * time.Minute,
 		}
 	}
@@ -120,9 +134,25 @@ func TestDaybreakConfig(t *testing.T) {
 				func(c *config.DaybreakConfig) { c.ClientID = "" },
 				"invalid configuration: daybreak.client_id is required but not set",
 			},
+			"ClientIDNotULID": {
+				func(c *config.DaybreakConfig) { c.ClientID = "1234567890" },
+				"invalid configuration: daybreak.client_id must be a ulid",
+			},
 			"NoClientSecret": {
 				func(c *config.DaybreakConfig) { c.ClientSecret = "" },
 				"invalid configuration: daybreak.client_secret is required but not set",
+			},
+			"ClientSecretNotBase64": {
+				func(c *config.DaybreakConfig) { c.ClientSecret = "not a base64 secret!" },
+				"invalid configuration: daybreak.client_secret must be at least 32 bytes encoded as base64 without padding",
+			},
+			"ClientSecretPadded": {
+				func(c *config.DaybreakConfig) { c.ClientSecret = testDaybreakClientSecret + "=" },
+				"invalid configuration: daybreak.client_secret must be at least 32 bytes encoded as base64 without padding",
+			},
+			"ClientSecretTooShort": {
+				func(c *config.DaybreakConfig) { c.ClientSecret = encodedSecret(31) },
+				"invalid configuration: daybreak.client_secret must be at least 32 bytes encoded as base64 without padding",
 			},
 			"NoSyncInterval": {
 				func(c *config.DaybreakConfig) { c.SyncInterval = 0 },
@@ -146,6 +176,26 @@ func TestDaybreakConfig(t *testing.T) {
 			conf := valid()
 			tc.mutate(&conf)
 			require.EqualError(t, conf.Validate(), tc.err, "expected %s config to be invalid", name)
+		}
+	})
+
+	t.Run("Credentials", func(t *testing.T) {
+		conf := valid()
+		creds := conf.Credentials()
+		require.Equal(t, testDaybreakClientID, creds.KeyID(nil), "expected the client id to be the hawk key id")
+
+		key, err := creds.Key(testDaybreakClientID)
+		require.NoError(t, err, "expected hawk to accept the secret of a valid config")
+
+		expected, _ := base64.RawStdEncoding.DecodeString(testDaybreakClientSecret)
+		require.Equal(t, expected, key, "expected hawk to sign with the decoded secret")
+
+		// The config must accept exactly the secrets that hawk accepts; otherwise a valid
+		// config could fail every request, or an invalid config could pass validation.
+		for _, n := range []int{31, 32} {
+			conf.ClientSecret = encodedSecret(n)
+			_, herr := conf.Credentials().Key(testDaybreakClientID)
+			require.Equal(t, herr == nil, conf.Validate() == nil, "expected config validation and hawk to agree on a %d byte secret", n)
 		}
 	})
 

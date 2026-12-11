@@ -1,10 +1,13 @@
 package config
 
 import (
+	"encoding/base64"
 	"net/url"
 	"time"
 
 	"go.rtnl.ai/confire"
+	"go.rtnl.ai/ulid"
+	"go.rtnl.ai/x/hawk"
 )
 
 type SunriseConfig struct {
@@ -14,12 +17,16 @@ type SunriseConfig struct {
 	RequireOTP     bool   `split_words:"true" default:"true" desc:"if true, the sunrise verification process will require an OTP to be entered by the user even on successful verification token validation"`
 }
 
+// The minimum length of the decoded Daybreak client secret in bytes. Hawk rejects
+// shorter secrets because the secret is used directly as an HMAC-SHA256 key.
+const daybreakMinSecretLength = 32
+
 type DaybreakConfig struct {
 	Enabled      bool          `default:"false" desc:"if true, the Daybreak counterparties will sync and be available in the web UI"`
 	Endpoint     string        `default:"https://daybreaks.directory" desc:"the endpoint of the Daybreak service"`
-	ClientID     string        `split_words:"true" desc:"the client id of your license key, required if enabled"`
-	ClientSecret string        `split_words:"true" desc:"the client secret of your license key, required if enabled"`
-	SyncInterval time.Duration `split_words:"true" default:"5m" desc:"the interval at which to sync the Daybreak counterparties"`
+	ClientID     string        `split_words:"true" desc:"the client id of your license key (a ULID), required if enabled"`
+	ClientSecret string        `split_words:"true" desc:"the client secret of your license key (base64 encoded without padding), required if enabled"`
+	SyncInterval time.Duration `split_words:"true" default:"1h" desc:"the interval at which to sync the Daybreak counterparties"`
 	SyncJitter   time.Duration `split_words:"true" default:"1m" desc:"the window around the interval to randomize interval timing"`
 }
 
@@ -46,10 +53,14 @@ func (c *DaybreakConfig) Validate() (err error) {
 
 	if c.ClientID == "" {
 		err = confire.Join(err, confire.Required("daybreak", "client_id"))
+	} else if _, perr := ulid.Parse(c.ClientID); perr != nil {
+		err = confire.Join(err, confire.Invalid("daybreak", "client_id", "must be a ulid"))
 	}
 
 	if c.ClientSecret == "" {
 		err = confire.Join(err, confire.Required("daybreak", "client_secret"))
+	} else if secret, derr := base64.RawStdEncoding.DecodeString(c.ClientSecret); derr != nil || len(secret) < daybreakMinSecretLength {
+		err = confire.Join(err, confire.Invalid("daybreak", "client_secret", "must be at least 32 bytes encoded as base64 without padding"))
 	}
 
 	if c.SyncInterval <= time.Minute {
@@ -61,4 +72,13 @@ func (c *DaybreakConfig) Validate() (err error) {
 	}
 
 	return err
+}
+
+// Credentials returns the Hawk credentials used to sign requests to Daybreak with the
+// license key. The config should be validated before the credentials are used.
+func (c *DaybreakConfig) Credentials() *hawk.Credential {
+	return &hawk.Credential{
+		ClientID: c.ClientID,
+		Secret:   c.ClientSecret,
+	}
 }
