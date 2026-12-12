@@ -36,10 +36,11 @@ func NewSyncTask(client Client, db store.Store) *SyncTask {
 // Changes are the Daybreak records to apply in a single sync. They are fetched before
 // the transaction is opened so that the database is not locked by network requests.
 //
-// TODO(sc-41890): add the companies and contacts to upsert and the deleted companies
-// and contacts when they are fetched (steps 7 and 8).
+// TODO(sc-41890): add the deleted companies and contacts (steps 8 and 9).
 type changes struct {
-	full bool // the changes are the complete dataset: local records not in it are deleted
+	full      bool       // the changes are the complete dataset: local records not in it are deleted
+	companies []*Company // companies to insert or update
+	contacts  []*Contact // contacts of the companies to insert or update
 }
 
 // Run executes the sync and returns the sync state that was recorded. The state
@@ -149,8 +150,8 @@ func (s *SyncTask) apply(ctx context.Context, state *models.DaybreakSync, change
 
 // Apply the changes to the store, counting the records in the sync state.
 func (s *SyncTask) applyChanges(tx txn.Txn, state *models.DaybreakSync, changes *changes) error {
-	// TODO(sc-41890): upsert (step 6), full sync deletes (step 7), and deletes (step 9).
-	return nil
+	// TODO(sc-41890): full sync deletes (step 7) and deletes (step 9).
+	return upsert(tx, state, changes.companies, changes.contacts)
 }
 
 // Record the result of a sync that did not apply any changes in its own transaction.

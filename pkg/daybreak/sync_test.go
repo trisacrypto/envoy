@@ -308,6 +308,9 @@ func (s *syncStore) begin(ctx context.Context, opts *sql.TxOptions) (txn.Txn, er
 		tx.updated = &state
 		return nil
 	}
+	tx.OnListDaybreakOverrides = func() ([]*models.DaybreakOverride, error) {
+		return nil, nil
+	}
 	tx.OnCommit = func() error {
 		if n == s.failCommit {
 			return errDatabase
