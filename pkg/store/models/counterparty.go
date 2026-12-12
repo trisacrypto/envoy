@@ -8,6 +8,7 @@ import (
 	"net/mail"
 	"net/url"
 
+	"github.com/google/uuid"
 	"github.com/trisacrypto/envoy/pkg/enum"
 	"github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/trisa/pkg/ivms101"
@@ -182,6 +183,8 @@ type Contact struct {
 	Email          string        // A unique address for the contact (professional email) must be lowercase
 	Role           string        // A description of what the contact does at the counterparty
 	CounterpartyID ulid.ULID     // Reference to the counterparty the contact is associated with
+	IsPrimary      bool          // The primary contact is used as the sunrise endpoint of the counterparty
+	DaybreakID     uuid.NullUUID // The Daybreak contact the contact is synced from (daybreak only)
 	counterparty   *Counterparty // Associated counterparty if fetched from the database
 }
 
@@ -195,6 +198,8 @@ func (c *Contact) Scan(scanner Scanner) error {
 		&c.CounterpartyID,
 		&c.Created,
 		&c.Modified,
+		&c.IsPrimary,
+		&c.DaybreakID,
 	)
 }
 
@@ -208,6 +213,8 @@ func (c *Contact) Params() []any {
 		sql.Named("counterpartyID", c.CounterpartyID),
 		sql.Named("created", c.Created),
 		sql.Named("modified", c.Modified),
+		sql.Named("isPrimary", c.IsPrimary),
+		sql.Named("daybreakID", c.DaybreakID),
 	}
 }
 

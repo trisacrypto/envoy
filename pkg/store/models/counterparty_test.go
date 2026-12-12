@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/mock"
@@ -233,6 +234,8 @@ func TestContactScan(t *testing.T) {
 			ulid.MakeSecure().String(), // CounterpartyID
 			time.Now(),                 // Created
 			time.Now(),                 // Modified
+			true,                       // IsPrimary
+			uuid.NewString(),           // DaybreakID
 		}
 		mockScanner := &mock.MockScanner{}
 		mockScanner.SetData(data)
@@ -251,6 +254,8 @@ func TestContactScan(t *testing.T) {
 		require.Equal(t, data[4], model.CounterpartyID.String(), "expected field CounterpartyID to match data[4]")
 		require.Equal(t, data[5], model.Created, "expected field Created to match data[5]")
 		require.Equal(t, data[6], model.Modified, "expected field Modified to match data[6]")
+		require.Equal(t, data[7], model.IsPrimary, "expected field IsPrimary to match data[7]")
+		require.Equal(t, data[8], model.DaybreakID.UUID.String(), "expected field DaybreakID to match data[8]")
 	})
 }
 

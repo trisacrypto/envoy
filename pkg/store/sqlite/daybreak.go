@@ -84,7 +84,7 @@ func (t *Tx) CreateDaybreak(counterparty *models.Counterparty, auditLog *models.
 			if cParty, cerr := t.LookupCounterparty("directory_id", counterparty.DirectoryID.String); cerr == nil {
 				// Counterparty was found by the DirectoryID, see if it's supposed to be a "daybreak" based on the RegisteredDirectory
 				// If so, it wasn't included in the source map; so the source must have been modified somehow.
-				if cParty.RegisteredDirectory.Valid && cParty.RegisteredDirectory.String == "daybreak.rotational.io" {
+				if cParty.RegisteredDirectory.Valid && cParty.RegisteredDirectory.String == models.DaybreakDirectory {
 					counterparty.ID = cParty.ID
 					if err = t.UpdateDaybreak(counterparty, auditLog); err != nil {
 						log.Warn().Err(err).Str("directory_id", counterparty.DirectoryID.String).Msg("could not fix original daybreak counterparty")
