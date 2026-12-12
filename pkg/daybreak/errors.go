@@ -85,3 +85,9 @@ func Retryable(err error) bool {
 	}
 	return false
 }
+
+// LicenseError returns true if Daybreak rejected the license (401 or 403); syncs will
+// keep failing until the license credentials, the license, or the clock are fixed.
+func LicenseError(err error) bool {
+	return errors.Is(err, ErrUnauthorized) || errors.Is(err, ErrForbidden)
+}
