@@ -11,6 +11,7 @@ import (
 
 	"github.com/trisacrypto/envoy/pkg/audit"
 	"github.com/trisacrypto/envoy/pkg/config"
+	"github.com/trisacrypto/envoy/pkg/daybreak"
 	"github.com/trisacrypto/envoy/pkg/directory"
 	"github.com/trisacrypto/envoy/pkg/emails"
 	"github.com/trisacrypto/envoy/pkg/logger"
@@ -134,6 +135,11 @@ func New() (node *Node, err error) {
 		return nil, err
 	}
 
+	// Create the Daybreak sync scheduler
+	if node.daybreak, err = daybreak.NewScheduler(node.conf.Daybreak, node.store); err != nil {
+		return nil, err
+	}
+
 	return node, nil
 }
 
@@ -141,15 +147,16 @@ func New() (node *Node, err error) {
 // the TRP API server, the web compliance and admin user interface, and the internal API
 // server, along with kubernetes probes and metrics if required.
 type Node struct {
-	conf    config.Config
-	admin   *web.Server
-	trisa   *trisa.Server
-	trp     *trp.Server
-	syncd   *directory.Sync
-	store   store.Store
-	network network.Network
-	webhook webhook.Handler
-	errc    chan error
+	conf     config.Config
+	admin    *web.Server
+	trisa    *trisa.Server
+	trp      *trp.Server
+	syncd    *directory.Sync
+	daybreak *daybreak.Scheduler
+	store    store.Store
+	network  network.Network
+	webhook  webhook.Handler
+	errc     chan error
 }
 
 // Serve all enabled services based on configuration and block until shutdown or until
@@ -172,6 +179,11 @@ func (s *Node) Serve() (err error) {
 	if !s.conf.Maintenance {
 		// Run the directory sync service
 		if err = s.syncd.Run(); err != nil {
+			return err
+		}
+
+		// Run the scheduled Daybreak sync
+		if err = s.daybreak.Start(); err != nil {
 			return err
 		}
 	}
@@ -206,6 +218,10 @@ func (s *Node) Shutdown() (err error) {
 	// Stop services that only run when not in maintenance mode
 	if !s.conf.Maintenance {
 		if serr := s.syncd.Stop(); serr != nil {
+			err = errors.Join(err, serr)
+		}
+
+		if serr := s.daybreak.Stop(); serr != nil {
 			err = errors.Join(err, serr)
 		}
 	}

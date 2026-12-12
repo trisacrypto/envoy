@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"database/sql"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -1102,5 +1103,108 @@ func (s *storeTestSuite) TestListCounterpartyTransfers() {
 		counterpartyID := counterpartyID
 
 		require.Panics(func() { s.store.ListCounterpartyTransfers(ctx, counterpartyID, nil) }, "should panic with nil page info")
+	})
+}
+
+func (s *storeTestSuite) TestCounterpartyDaybreakFields() {
+	// Returns a Daybreak counterparty and contact linked to new Daybreak UUIDs.
+	daybreakCounterparty := func() (*models.Counterparty, *models.Contact) {
+		counterparty := mock.GetSampleCounterparty(true, false)
+		counterparty.ID = ulid.Zero
+		counterparty.Source = enum.SourceDaybreak
+		counterparty.Protocol = enum.ProtocolSunrise
+		counterparty.RegisteredDirectory = sql.NullString{String: models.DaybreakDirectory, Valid: true}
+		counterparty.DirectoryID = sql.NullString{String: uuid.NewString(), Valid: true}
+
+		contact := mock.GetSampleContact("")
+		contact.ID = ulid.Zero
+		contact.CounterpartyID = ulid.Zero
+		contact.IsPrimary = true
+		contact.DaybreakID = uuid.NullUUID{UUID: uuid.New(), Valid: true}
+
+		counterparty.SetContacts([]*models.Contact{contact})
+		return counterparty, contact
+	}
+
+	s.Run("Create", func() {
+		require := s.Require()
+		ctx := s.ActorContext()
+		counterparty, contact := daybreakCounterparty()
+
+		err := s.store.CreateCounterparty(ctx, counterparty, &models.ComplianceAuditLog{})
+		require.NoError(err, "expected the daybreak counterparty to be created")
+
+		storedContact, err := s.store.RetrieveContact(ctx, contact.ID, counterparty.ID)
+		require.NoError(err, "expected the daybreak contact to be retrieved")
+		require.True(storedContact.IsPrimary, "expected the contact to be the primary contact")
+		require.Equal(contact.DaybreakID, storedContact.DaybreakID, "expected the daybreak id of the contact to be stored")
+	})
+
+	s.Run("Defaults", func() {
+		// Contacts that are not from Daybreak are not primary or linked to Daybreak.
+		require := s.Require()
+		ctx := s.ActorContext()
+		counterpartyID := ulid.MustParse("01JXTQCDE6ZES5MPXNW7K19QVQ")
+
+		contacts, err := s.store.ListContacts(ctx, counterpartyID, &models.PageInfo{})
+		require.NoError(err, "expected the contacts of the fixture to be listed")
+		require.NotEmpty(contacts.Contacts, "expected the fixture to have contacts")
+		for _, contact := range contacts.Contacts {
+			require.False(contact.IsPrimary, "expected existing contacts not to be primary")
+			require.False(contact.DaybreakID.Valid, "expected existing contacts not to be linked to daybreak")
+		}
+	})
+
+	s.Run("UpdateKeepsDaybreakFields", func() {
+		// Editing a contact does not unlink it from Daybreak or change the primary contact,
+		// even if the model is created from a request without these fields.
+		require := s.Require()
+		ctx := s.ActorContext()
+		counterparty, contact := daybreakCounterparty()
+		require.NoError(s.store.CreateCounterparty(ctx, counterparty, &models.ComplianceAuditLog{}), "expected the daybreak counterparty to be created")
+		expected := contact.DaybreakID
+
+		contact.Name = "Edited Contact Name"
+		contact.IsPrimary = false
+		contact.DaybreakID = uuid.NullUUID{}
+		require.NoError(s.store.UpdateContact(ctx, contact, &models.ComplianceAuditLog{}), "expected the contact to be updated")
+
+		storedContact, err := s.store.RetrieveContact(ctx, contact.ID, counterparty.ID)
+		require.NoError(err, "expected the contact to be retrieved")
+		require.Equal("Edited Contact Name", storedContact.Name, "expected the contact to be edited")
+		require.True(storedContact.IsPrimary, "expected the contact to still be the primary contact")
+		require.Equal(expected, storedContact.DaybreakID, "expected the contact to still be linked to daybreak")
+	})
+
+	s.Run("UniqueDaybreakCompany", func() {
+		require := s.Require()
+		ctx := s.ActorContext()
+		first, _ := daybreakCounterparty()
+		require.NoError(s.store.CreateCounterparty(ctx, first, &models.ComplianceAuditLog{}), "expected the first daybreak counterparty to be created")
+
+		// A different daybreak counterparty for the same Daybreak company.
+		second, _ := daybreakCounterparty()
+		second.DirectoryID = first.DirectoryID
+		err := s.store.CreateCounterparty(ctx, second, &models.ComplianceAuditLog{})
+		require.ErrorIs(err, errors.ErrAlreadyExists, "expected only one daybreak counterparty per daybreak company")
+
+		// A user record that keeps the directory of a Daybreak company is not a duplicate.
+		user, _ := daybreakCounterparty()
+		user.Source = enum.SourceUserEntry
+		user.DirectoryID = first.DirectoryID
+		err = s.store.CreateCounterparty(ctx, user, &models.ComplianceAuditLog{})
+		require.NoError(err, "expected the unique index to only apply to daybreak counterparties")
+	})
+
+	s.Run("UniqueDaybreakContact", func() {
+		require := s.Require()
+		ctx := s.ActorContext()
+		first, contact := daybreakCounterparty()
+		require.NoError(s.store.CreateCounterparty(ctx, first, &models.ComplianceAuditLog{}), "expected the first daybreak counterparty to be created")
+
+		second, other := daybreakCounterparty()
+		other.DaybreakID = contact.DaybreakID
+		err := s.store.CreateCounterparty(ctx, second, &models.ComplianceAuditLog{})
+		require.ErrorIs(err, errors.ErrAlreadyExists, "expected a daybreak contact to only be stored once")
 	})
 }

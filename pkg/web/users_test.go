@@ -432,11 +432,11 @@ func (w *webTestSuite) TestDeleteUser() {
 // specified permissions (or unauthenticated if permissions is nil). The body is sent
 // as is so that malformed requests can be tested. If htmx is true, the request is
 // made as an htmx request from the UI.
-func (w *webTestSuite) doUsersRequest(method, path, body string, permissions []string, htmx bool) (rep *http.Response, out map[string]any) {
+func (w *webTestSuite) doRequest(method, path, body string, permissions []string, htmx bool) (rep *http.Response, out map[string]any) {
 	require := w.Require()
 
 	req, err := http.NewRequest(method, w.tsrv.URL+path, strings.NewReader(body))
-	require.NoError(err, "could not create users request")
+	require.NoError(err, "could not create request")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 
@@ -455,17 +455,17 @@ func (w *webTestSuite) doUsersRequest(method, path, body string, permissions []s
 	}
 
 	rep, err = w.tsrv.Client().Do(req)
-	require.NoError(err, "could not execute users request")
+	require.NoError(err, "could not execute request")
 	defer rep.Body.Close()
 
 	// NOTE: the body is decoded regardless of the Content-Type because c.BindJSON sets
 	// a text/plain content type on parse errors before the handler writes JSON.
 	data, err := io.ReadAll(rep.Body)
-	require.NoError(err, "could not read users reply")
+	require.NoError(err, "could not read reply")
 
 	out = make(map[string]any)
 	if len(data) > 0 {
-		require.NoError(json.Unmarshal(data, &out), "could not decode users reply")
+		require.NoError(json.Unmarshal(data, &out), "could not decode reply")
 	}
 	return rep, out
 }
@@ -526,7 +526,7 @@ func (w *webTestSuite) TestUserRequestValidation() {
 		w.Run(tc.name, func() {
 			w.store.OnLookupRole = onLookupRole
 
-			rep, out := w.doUsersRequest(tc.method, tc.path, tc.body, manage, false)
+			rep, out := w.doRequest(tc.method, tc.path, tc.body, manage, false)
 			require.Equal(tc.status, rep.StatusCode, "unexpected status code for %s", tc.name)
 			if tc.err != "" {
 				require.Contains(out["error"], tc.err, "unexpected error message for %s", tc.name)
@@ -565,7 +565,7 @@ func (w *webTestSuite) TestUserRequestPermissions() {
 
 	for _, tc := range testCases {
 		w.Run(tc.name, func() {
-			rep, _ := w.doUsersRequest(tc.method, tc.path, tc.body, tc.permissions, false)
+			rep, _ := w.doRequest(tc.method, tc.path, tc.body, tc.permissions, false)
 			require.Equal(tc.status, rep.StatusCode, "unexpected status code for %s", tc.name)
 
 			// Unauthorized requests must never reach the database.

@@ -528,7 +528,7 @@ func (t *Tx) listCounterpartyContacts(counterparty *models.Counterparty) (err er
 	return nil
 }
 
-const createContactSQL = "INSERT INTO contacts (id, name, email, role, counterparty_id, created, modified) VALUES (:id, :name, :email, :role, :counterpartyID, :created, :modified)"
+const createContactSQL = "INSERT INTO contacts (id, name, email, role, counterparty_id, is_primary, daybreak_id, created, modified) VALUES (:id, :name, :email, :role, :counterpartyID, :isPrimary, :daybreakID, :created, :modified)"
 
 func (s *Store) CreateContact(ctx context.Context, contact *models.Contact, auditLog *models.ComplianceAuditLog) (err error) {
 	var tx *Tx
@@ -640,6 +640,8 @@ func (t *Tx) RetrieveContact(contactID, counterparty any) (contact *models.Conta
 }
 
 // TODO: this must be an upsert/delete since the data is being modified on the relation
+// NOTE: the primary contact and Daybreak ID are not updated so that editing a contact
+// does not unlink it from Daybreak; the Daybreak sync updates these fields itself.
 const updateContactSQL = "UPDATE contacts SET name=:name, email=:email, role=:role, modified=:modified WHERE id=:id AND counterparty_id=:counterpartyID"
 
 func (s *Store) UpdateContact(ctx context.Context, contact *models.Contact, auditLog *models.ComplianceAuditLog) (err error) {
