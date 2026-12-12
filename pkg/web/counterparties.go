@@ -11,6 +11,7 @@ import (
 	"github.com/trisacrypto/envoy/pkg/enum"
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/models"
+	"github.com/trisacrypto/envoy/pkg/store/txn"
 	"github.com/trisacrypto/envoy/pkg/web/api/v1"
 	"github.com/trisacrypto/envoy/pkg/web/htmx"
 	"github.com/trisacrypto/envoy/pkg/web/scene"
@@ -736,8 +737,21 @@ func (s *Server) CreateContact(c *gin.Context) {
 	// Associate the model with the counterparty
 	model.CounterpartyID = counterpartyID
 
+	// Contacts are changed in the same transaction that checks the counterparty source.
+	var tx txn.Txn
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+	defer tx.Rollback()
+
+	if !userCounterparty(c, tx, counterpartyID) {
+		return
+	}
+
 	// Create the model in the database
-	if err = s.store.CreateContact(c.Request.Context(), model, &models.ComplianceAuditLog{
+	if err = tx.CreateContact(model, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.CreateContact()"},
 	}); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
@@ -746,6 +760,12 @@ func (s *Server) CreateContact(c *gin.Context) {
 		}
 
 		// TODO: handle constraint violations
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error(err))
 		return
@@ -867,8 +887,21 @@ func (s *Server) UpdateContact(c *gin.Context) {
 	// Associate the counterprty ID with the model
 	model.CounterpartyID = counterpartyID
 
+	// Contacts are changed in the same transaction that checks the counterparty source.
+	var tx txn.Txn
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+	defer tx.Rollback()
+
+	if !userCounterparty(c, tx, counterpartyID) {
+		return
+	}
+
 	// Update the model in the database (which will update the pointer).
-	if err = s.store.UpdateContact(c.Request.Context(), model, &models.ComplianceAuditLog{
+	if err = tx.UpdateContact(model, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.UpdateContact()"},
 	}); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
@@ -876,6 +909,12 @@ func (s *Server) UpdateContact(c *gin.Context) {
 			return
 		}
 
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+
+	if err = tx.Commit(); err != nil {
 		c.Error(err)
 		c.JSON(http.StatusInternalServerError, api.Error(err))
 		return
@@ -920,8 +959,21 @@ func (s *Server) DeleteContact(c *gin.Context) {
 		return
 	}
 
+	// Contacts are changed in the same transaction that checks the counterparty source.
+	var tx txn.Txn
+	if tx, err = s.store.Begin(c.Request.Context(), nil); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+	defer tx.Rollback()
+
+	if !userCounterparty(c, tx, counterpartyID) {
+		return
+	}
+
 	// Delete the contact from the database
-	if err = s.store.DeleteContact(c.Request.Context(), contactID, counterpartyID, &models.ComplianceAuditLog{
+	if err = tx.DeleteContact(contactID, counterpartyID, &models.ComplianceAuditLog{
 		ChangeNotes: sql.NullString{Valid: true, String: "Server.DeleteContact()"},
 	}); err != nil {
 		if errors.Is(err, dberr.ErrNotFound) {
@@ -934,6 +986,12 @@ func (s *Server) DeleteContact(c *gin.Context) {
 		return
 	}
 
+	if err = tx.Commit(); err != nil {
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return
+	}
+
 	// If this is an HTMX request, trigger the contact deleted event
 	if htmx.IsHTMXRequest(c) {
 		htmx.Trigger(c, htmx.ContactDeleted)
@@ -941,4 +999,27 @@ func (s *Server) DeleteContact(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, api.Reply{Success: true})
+}
+
+// Contacts can only be changed on user created counterparties; the contacts of GDS and
+// Daybreak counterparties are managed by their sync. Writes the error response and
+// returns false if the counterparty does not exist or is not a user record.
+func userCounterparty(c *gin.Context, tx txn.Txn, counterpartyID ulid.ULID) bool {
+	counterparty, err := tx.RetrieveCounterparty(counterpartyID)
+	if err != nil {
+		if errors.Is(err, dberr.ErrNotFound) {
+			c.JSON(http.StatusNotFound, api.Error("counterparty not found"))
+			return false
+		}
+
+		c.Error(err)
+		c.JSON(http.StatusInternalServerError, api.Error(err))
+		return false
+	}
+
+	if ok, _ := enum.CheckSource(counterparty.Source, enum.SourceUnknown, enum.SourceUserEntry); !ok {
+		c.JSON(http.StatusConflict, api.Error(ErrReadOnlyContacts))
+		return false
+	}
+	return true
 }

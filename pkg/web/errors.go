@@ -32,6 +32,7 @@ var (
 	ErrSelfDemotion         = errors.New("you cannot remove your own admin role")
 	ErrSelfDelete           = errors.New("you cannot delete your own admin account")
 	ErrLastAdmin            = errors.New("cannot remove the last admin user")
+	ErrReadOnlyContacts     = errors.New("only the contacts of user created counterparties can be changed")
 )
 
 // Logs the error with c.Error and negotiates the response. If HTML is requested by the

@@ -64,3 +64,14 @@ func FetchChanges(ctx context.Context, client Client, cursor time.Time, reply *S
 		DeletedContacts:  out.deletedContacts,
 	}, nil
 }
+
+// RemoveRecords removes the deleted companies and contacts and saves the sync state in
+// a single transaction, the same way a sync does but without requesting the changes.
+func RemoveRecords(ctx context.Context, db store.Store, companies, contacts []uuid.UUID) (*models.DaybreakSync, error) {
+	state := &models.DaybreakSync{}
+	ctx = audit.WithActor(ctx, syncActorID, enum.ActorSystem)
+	if err := NewSyncTask(nil, db).apply(ctx, state, &changes{deletedCompanies: companies, deletedContacts: contacts}, time.Now()); err != nil {
+		return nil, err
+	}
+	return state, nil
+}

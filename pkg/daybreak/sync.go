@@ -258,12 +258,6 @@ func missing(tx txn.Txn, companies []*Company, contacts []*Contact) (deletedComp
 	return deletedCompanies, deletedContacts, nil
 }
 
-// Remove the companies and contacts that were deleted from Daybreak.
-func remove(tx txn.Txn, state *models.DaybreakSync, companies, contacts []uuid.UUID) error {
-	// TODO(sc-41890): delete the records, or convert companies with transactions (step 9).
-	return nil
-}
-
 // Record the result of a sync that did not apply any changes in its own transaction.
 // The cursor is not changed. The sync error is returned (nil if Daybreak has not
 // changed); if the state cannot be recorded, that error is logged instead.
