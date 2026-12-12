@@ -58,7 +58,9 @@
         "slugified",
         "htmx",
         "subtest",
-        "subtests"
+        "subtests",
+        "VASP",
+        "TRIXO"
     ],
     "ignoreWords": [
         "bufconn",

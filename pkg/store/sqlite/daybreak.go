@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/trisacrypto/envoy/pkg/enum"
 	dberr "github.com/trisacrypto/envoy/pkg/store/errors"
@@ -314,4 +315,84 @@ func (t *Tx) listMapCounterpartyContactsByEmail(counterpartyID ulid.ULID) (conta
 	}
 
 	return contacts, nil
+}
+
+// TODO(sc-41890): implement the Daybreak sync methods (step 5); until then the sync
+// cannot be run against the SQLite store. DeleteDaybreak is implemented above.
+
+//===========================================================================
+// Daybreak Sync State
+//===========================================================================
+
+// Retrieve the state of the Daybreak sync; returns an empty state before the first sync.
+func (t *Tx) RetrieveDaybreakSync() (*models.DaybreakSync, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Create or update the single row state of the Daybreak sync.
+func (t *Tx) UpdateDaybreakSync(state *models.DaybreakSync) error {
+	return dberr.ErrNotImplemented
+}
+
+//===========================================================================
+// Daybreak Counterparties
+//===========================================================================
+
+// List the counterparty ID of every Daybreak counterparty by Daybreak company UUID.
+func (t *Tx) ListDaybreakCounterparties() (map[uuid.UUID]ulid.ULID, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Retrieve the Daybreak counterparty and its contacts by Daybreak company UUID.
+func (t *Tx) RetrieveDaybreakCounterparty(companyID uuid.UUID) (*models.Counterparty, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Convert a Daybreak counterparty into a user record in place, unlinking its contacts
+// from Daybreak, so that its transactions and sunrise tokens are kept.
+func (t *Tx) ConvertDaybreakCounterparty(counterpartyID ulid.ULID, auditLog *models.ComplianceAuditLog) error {
+	return dberr.ErrNotImplemented
+}
+
+//===========================================================================
+// Daybreak Contacts
+//===========================================================================
+
+// List the contact ID of every Daybreak contact by Daybreak contact UUID.
+func (t *Tx) ListDaybreakContacts() (map[uuid.UUID]ulid.ULID, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Retrieve a Daybreak contact by Daybreak contact UUID.
+func (t *Tx) RetrieveDaybreakContact(contactID uuid.UUID) (*models.Contact, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Update a contact including its primary flag and Daybreak ID.
+func (t *Tx) UpdateDaybreakContact(contact *models.Contact, auditLog *models.ComplianceAuditLog) error {
+	return dberr.ErrNotImplemented
+}
+
+//===========================================================================
+// Daybreak Overrides
+//===========================================================================
+
+// List the Daybreak companies that are replaced by a user record.
+func (t *Tx) ListDaybreakOverrides() ([]*models.DaybreakOverride, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Retrieve the override of a Daybreak company, if it is replaced by a user record.
+func (t *Tx) RetrieveDaybreakOverride(companyID uuid.UUID) (*models.DaybreakOverride, error) {
+	return nil, dberr.ErrNotImplemented
+}
+
+// Create an override so that the sync skips a Daybreak company.
+func (t *Tx) CreateDaybreakOverride(override *models.DaybreakOverride) error {
+	return dberr.ErrNotImplemented
+}
+
+// Delete the override of a Daybreak company so that it is synced again.
+func (t *Tx) DeleteDaybreakOverride(companyID uuid.UUID) error {
+	return dberr.ErrNotImplemented
 }

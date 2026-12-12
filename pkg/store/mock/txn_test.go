@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/trisacrypto/envoy/pkg/store/errors"
 	"github.com/trisacrypto/envoy/pkg/store/mock"
+	"github.com/trisacrypto/envoy/pkg/store/models"
+	"go.rtnl.ai/ulid"
 )
 
 //==========================================================================
@@ -221,4 +224,158 @@ func TestTxnRollback(t *testing.T) {
 		require.Error(t, err, "No error returned when calling Rollback with an error callback")
 		require.Equal(t, errors.ErrInternal, err, "Expected an ErrInternal")
 	})
+}
+
+func TestTxnDaybreakSync(t *testing.T) {
+	// Each Daybreak sync method with whether it writes to the database, a callback that
+	// records that it was called, and a call of the method on the transaction.
+	type method struct {
+		name     string
+		writable bool
+		setup    func(tx *mock.Tx, called *bool)
+		call     func(tx *mock.Tx) error
+	}
+
+	methods := []method{
+		{
+			"RetrieveDaybreakSync", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnRetrieveDaybreakSync = func() (*models.DaybreakSync, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.RetrieveDaybreakSync(); return err },
+		},
+		{
+			"UpdateDaybreakSync", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnUpdateDaybreakSync = func(*models.DaybreakSync) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.UpdateDaybreakSync(&models.DaybreakSync{}) },
+		},
+		{
+			"ListDaybreakCounterparties", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnListDaybreakCounterparties = func() (map[uuid.UUID]ulid.ULID, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.ListDaybreakCounterparties(); return err },
+		},
+		{
+			"RetrieveDaybreakCounterparty", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnRetrieveDaybreakCounterparty = func(uuid.UUID) (*models.Counterparty, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.RetrieveDaybreakCounterparty(uuid.New()); return err },
+		},
+		{
+			"ConvertDaybreakCounterparty", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnConvertDaybreakCounterparty = func(ulid.ULID, *models.ComplianceAuditLog) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.ConvertDaybreakCounterparty(ulid.Make(), nil) },
+		},
+		{
+			"DeleteDaybreak", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnDeleteDaybreak = func(ulid.ULID, bool, *models.ComplianceAuditLog) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.DeleteDaybreak(ulid.Make(), false, nil) },
+		},
+		{
+			"ListDaybreakContacts", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnListDaybreakContacts = func() (map[uuid.UUID]ulid.ULID, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.ListDaybreakContacts(); return err },
+		},
+		{
+			"RetrieveDaybreakContact", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnRetrieveDaybreakContact = func(uuid.UUID) (*models.Contact, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.RetrieveDaybreakContact(uuid.New()); return err },
+		},
+		{
+			"UpdateDaybreakContact", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnUpdateDaybreakContact = func(*models.Contact, *models.ComplianceAuditLog) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.UpdateDaybreakContact(&models.Contact{}, nil) },
+		},
+		{
+			"ListDaybreakOverrides", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnListDaybreakOverrides = func() ([]*models.DaybreakOverride, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.ListDaybreakOverrides(); return err },
+		},
+		{
+			"RetrieveDaybreakOverride", false,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnRetrieveDaybreakOverride = func(uuid.UUID) (*models.DaybreakOverride, error) { *called = true; return nil, nil }
+			},
+			func(tx *mock.Tx) error { _, err := tx.RetrieveDaybreakOverride(uuid.New()); return err },
+		},
+		{
+			"CreateDaybreakOverride", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnCreateDaybreakOverride = func(*models.DaybreakOverride) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.CreateDaybreakOverride(&models.DaybreakOverride{}) },
+		},
+		{
+			"DeleteDaybreakOverride", true,
+			func(tx *mock.Tx, called *bool) {
+				tx.OnDeleteDaybreakOverride = func(uuid.UUID) error { *called = true; return nil }
+			},
+			func(tx *mock.Tx) error { return tx.DeleteDaybreakOverride(uuid.New()) },
+		},
+	}
+
+	for _, m := range methods {
+		t.Run(m.name, func(t *testing.T) {
+			t.Run("Callback", func(t *testing.T) {
+				tx := setupTxn(setupStore(), nil)
+				var called bool
+				m.setup(tx, &called)
+				require.NoError(t, m.call(tx), "expected no error from the callback")
+				require.True(t, called, "expected the callback to be called")
+			})
+
+			t.Run("ReadOnly", func(t *testing.T) {
+				tx := setupTxn(setupStore(), &sql.TxOptions{ReadOnly: true})
+				var called bool
+				m.setup(tx, &called)
+
+				err := m.call(tx)
+				if m.writable {
+					require.ErrorIs(t, err, errors.ErrReadOnly, "expected writes to fail in a read-only transaction")
+					require.False(t, called, "expected the callback not to be called for a write in a read-only transaction")
+				} else {
+					require.NoError(t, err, "expected reads to succeed in a read-only transaction")
+					require.True(t, called, "expected the callback to be called for a read in a read-only transaction")
+				}
+			})
+
+			t.Run("TxDone", func(t *testing.T) {
+				tx := setupTxn(setupStore(), nil)
+				var called bool
+				m.setup(tx, &called)
+				require.NoError(t, tx.Commit(), "could not commit the transaction")
+				require.ErrorIs(t, m.call(tx), sql.ErrTxDone, "expected an error after the transaction is committed")
+				require.False(t, called, "expected the callback not to be called after the transaction is committed")
+			})
+
+			t.Run("NoCallback", func(t *testing.T) {
+				tx := setupTxn(setupStore(), nil)
+				require.Panics(t, func() { m.call(tx) }, "expected a panic if the callback is not set")
+			})
+
+			t.Run("Reset", func(t *testing.T) {
+				tx := setupTxn(setupStore(), nil)
+				var called bool
+				m.setup(tx, &called)
+				tx.Reset()
+				require.Panics(t, func() { m.call(tx) }, "expected reset to clear the callback")
+			})
+		})
+	}
 }
