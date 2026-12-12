@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	"github.com/trisacrypto/envoy/pkg/audit"
 	"github.com/trisacrypto/envoy/pkg/daybreak"
@@ -15,6 +16,7 @@ import (
 	"github.com/trisacrypto/envoy/pkg/store/mock"
 	"github.com/trisacrypto/envoy/pkg/store/models"
 	"github.com/trisacrypto/envoy/pkg/store/txn"
+	"go.rtnl.ai/ulid"
 )
 
 var (
@@ -34,6 +36,7 @@ func TestSyncTask(t *testing.T) {
 		state, err := daybreak.NewSyncTask(client, db).Run(context.Background())
 		require.NoError(t, err, "expected the full sync to succeed")
 		require.Equal(t, []time.Time{{}}, client.syncs, "expected the full dataset to be requested without If-Modified-Since")
+		require.Equal(t, []string{"ListCompanies", "ListContacts"}, client.lists, "expected every company and contact to be fetched")
 
 		db.requireTxns(2)
 		require.True(t, db.txns[0].readOnly(), "expected the sync state to be read in a read-only transaction")
@@ -49,6 +52,7 @@ func TestSyncTask(t *testing.T) {
 		state, err := daybreak.NewSyncTask(client, db).Run(context.Background())
 		require.NoError(t, err, "expected the incremental sync to succeed")
 		require.Equal(t, []time.Time{cursor}, client.syncs, "expected the changes since the cursor to be requested")
+		require.Empty(t, client.lists, "expected the full dataset not to be fetched")
 
 		db.requireTxns(2)
 		db.requireApplied(1, state)
@@ -138,6 +142,33 @@ func TestSyncTaskErrors(t *testing.T) {
 				db.requireTxns(2)
 				db.requireApplied(1, state)
 				requireFailed(t, state, tc.result, tc.err)
+			})
+		}
+	})
+
+	t.Run("FetchFails", func(t *testing.T) {
+		// A full sync that cannot fetch the dataset is recorded without a cursor.
+		tests := []struct {
+			method string
+			err    error
+			result string
+		}{
+			{"ListCompanies", &daybreak.StatusError{StatusCode: 403, Message: "license expired"}, models.SyncResultForbidden},
+			{"ListContacts", &url.Error{Op: "Get", URL: "https://daybreaks.directory/v1/contacts", Err: errors.New("connection reset")}, models.SyncResultFailed},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.method, func(t *testing.T) {
+				client := &syncClient{lastModified: lastModified, listFails: tc.method, listErr: tc.err}
+				db := newSyncStore(t, models.DaybreakSync{})
+
+				state, err := daybreak.NewSyncTask(client, db).Run(context.Background())
+				require.ErrorIs(t, err, tc.err, "expected the fetch error to be returned")
+
+				db.requireTxns(2)
+				db.requireApplied(1, state)
+				require.Equal(t, tc.result, state.Result, "expected the result of the failed sync")
+				require.False(t, state.Cursor.Valid, "expected no cursor if the full sync fails")
 			})
 		}
 	})
@@ -239,12 +270,18 @@ func requireFailed(t *testing.T, state *models.DaybreakSync, result string, err 
 }
 
 // syncClient is a fake Daybreak client that returns a fixed sync reply or error and
-// records the If-Modified-Since time of each sync. The other methods are not used.
+// records the If-Modified-Since time of each sync. The full dataset is returned by
+// the list methods. The other methods are not used.
 type syncClient struct {
 	daybreak.Client
 	lastModified time.Time
 	err          error
 	syncs        []time.Time
+	companies    []*daybreak.Company
+	contacts     []*daybreak.Contact
+	listErr      error // returned by the list method named by listFails
+	listFails    string
+	lists        []string // the list methods that were called
 }
 
 func (c *syncClient) Sync(_ context.Context, ifModifiedSince time.Time) (*daybreak.SyncReply, time.Time, error) {
@@ -253,6 +290,22 @@ func (c *syncClient) Sync(_ context.Context, ifModifiedSince time.Time) (*daybre
 		return nil, time.Time{}, c.err
 	}
 	return &daybreak.SyncReply{LastModified: c.lastModified}, c.lastModified, nil
+}
+
+func (c *syncClient) ListCompanies(context.Context) ([]*daybreak.Company, error) {
+	c.lists = append(c.lists, "ListCompanies")
+	if c.listFails == "ListCompanies" {
+		return nil, c.listErr
+	}
+	return c.companies, nil
+}
+
+func (c *syncClient) ListContacts(context.Context) ([]*daybreak.Contact, error) {
+	c.lists = append(c.lists, "ListContacts")
+	if c.listFails == "ListContacts" {
+		return nil, c.listErr
+	}
+	return c.contacts, nil
 }
 
 // syncStore is a mock store that begins a new mock transaction for every call to
@@ -309,6 +362,12 @@ func (s *syncStore) begin(ctx context.Context, opts *sql.TxOptions) (txn.Txn, er
 		return nil
 	}
 	tx.OnListDaybreakOverrides = func() ([]*models.DaybreakOverride, error) {
+		return nil, nil
+	}
+	tx.OnListDaybreakCounterparties = func() (map[uuid.UUID]ulid.ULID, error) {
+		return nil, nil
+	}
+	tx.OnListDaybreakContacts = func() (map[uuid.UUID]ulid.ULID, error) {
 		return nil, nil
 	}
 	tx.OnCommit = func() error {

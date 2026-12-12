@@ -6,12 +6,14 @@ import (
 	"errors"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 	"github.com/trisacrypto/envoy/pkg/audit"
 	"github.com/trisacrypto/envoy/pkg/enum"
 	"github.com/trisacrypto/envoy/pkg/store"
 	"github.com/trisacrypto/envoy/pkg/store/models"
 	"github.com/trisacrypto/envoy/pkg/store/txn"
+	"go.rtnl.ai/ulid"
 )
 
 // The actor that is recorded in the compliance audit log for changes made by the sync.
@@ -35,12 +37,12 @@ func NewSyncTask(client Client, db store.Store) *SyncTask {
 
 // Changes are the Daybreak records to apply in a single sync. They are fetched before
 // the transaction is opened so that the database is not locked by network requests.
-//
-// TODO(sc-41890): add the deleted companies and contacts (steps 8 and 9).
 type changes struct {
-	full      bool       // the changes are the complete dataset: local records not in it are deleted
-	companies []*Company // companies to insert or update
-	contacts  []*Contact // contacts of the companies to insert or update
+	full             bool        // the changes are the complete dataset: local records not in it are deleted
+	companies        []*Company  // companies to insert or update
+	contacts         []*Contact  // contacts of the companies to insert or update
+	deletedCompanies []uuid.UUID // companies deleted from Daybreak
+	deletedContacts  []uuid.UUID // contacts deleted from Daybreak
 }
 
 // Run executes the sync and returns the sync state that was recorded. The state
@@ -113,8 +115,28 @@ func (s *SyncTask) state(ctx context.Context) (state *models.DaybreakSync, err e
 
 // Fetch the records that changed since the cursor from Daybreak.
 func (s *SyncTask) fetch(ctx context.Context, cursor time.Time, reply *SyncReply) (*changes, error) {
-	// TODO(sc-41890): fetch the full dataset (step 7) and incremental changes (step 8).
-	return &changes{full: cursor.IsZero()}, nil
+	if cursor.IsZero() {
+		return s.fetchAll(ctx)
+	}
+
+	// TODO(sc-41890): fetch incremental changes (step 8).
+	return &changes{}, nil
+}
+
+// Fetch every company and contact from Daybreak for a full sync. Records that are
+// deleted between the sync request and the list requests are not in the dataset, so
+// they are removed; deleting records is idempotent so that the next sync can list
+// them as deleted again.
+func (s *SyncTask) fetchAll(ctx context.Context) (out *changes, err error) {
+	out = &changes{full: true}
+	if out.companies, err = s.client.ListCompanies(ctx); err != nil {
+		return nil, err
+	}
+
+	if out.contacts, err = s.client.ListContacts(ctx); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // Apply the changes and save the new cursor in a single transaction; if anything
@@ -149,9 +171,55 @@ func (s *SyncTask) apply(ctx context.Context, state *models.DaybreakSync, change
 }
 
 // Apply the changes to the store, counting the records in the sync state.
-func (s *SyncTask) applyChanges(tx txn.Txn, state *models.DaybreakSync, changes *changes) error {
-	// TODO(sc-41890): full sync deletes (step 7) and deletes (step 9).
-	return upsert(tx, state, changes.companies, changes.contacts)
+func (s *SyncTask) applyChanges(tx txn.Txn, state *models.DaybreakSync, changes *changes) (err error) {
+	if err = upsert(tx, state, changes.companies, changes.contacts); err != nil {
+		return err
+	}
+
+	// A full sync removes the local records that are no longer in Daybreak.
+	if changes.full {
+		if changes.deletedCompanies, changes.deletedContacts, err = missing(tx, changes.companies, changes.contacts); err != nil {
+			return err
+		}
+	}
+
+	return remove(tx, state, changes.deletedCompanies, changes.deletedContacts)
+}
+
+// Returns the Daybreak companies and contacts that are stored locally but are not in
+// the complete Daybreak dataset.
+func missing(tx txn.Txn, companies []*Company, contacts []*Contact) (deletedCompanies, deletedContacts []uuid.UUID, err error) {
+	var local map[uuid.UUID]ulid.ULID
+	if local, err = tx.ListDaybreakCounterparties(); err != nil {
+		return nil, nil, err
+	}
+
+	for _, company := range companies {
+		delete(local, company.ID)
+	}
+
+	for companyID := range local {
+		deletedCompanies = append(deletedCompanies, companyID)
+	}
+
+	if local, err = tx.ListDaybreakContacts(); err != nil {
+		return nil, nil, err
+	}
+
+	for _, contact := range contacts {
+		delete(local, contact.ID)
+	}
+
+	for contactID := range local {
+		deletedContacts = append(deletedContacts, contactID)
+	}
+	return deletedCompanies, deletedContacts, nil
+}
+
+// Remove the companies and contacts that were deleted from Daybreak.
+func remove(tx txn.Txn, state *models.DaybreakSync, companies, contacts []uuid.UUID) error {
+	// TODO(sc-41890): delete the records, or convert companies with transactions (step 9).
+	return nil
 }
 
 // Record the result of a sync that did not apply any changes in its own transaction.

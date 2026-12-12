@@ -2,12 +2,15 @@ package daybreak
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/trisacrypto/envoy/pkg/audit"
 	"github.com/trisacrypto/envoy/pkg/enum"
 	"github.com/trisacrypto/envoy/pkg/store"
 	"github.com/trisacrypto/envoy/pkg/store/models"
+	"github.com/trisacrypto/envoy/pkg/store/txn"
 )
 
 // SetRetryInterval sets the initial interval of the exponential backoff between
@@ -25,4 +28,15 @@ func ApplyChanges(ctx context.Context, db store.Store, companies []*Company, con
 		return nil, err
 	}
 	return state, nil
+}
+
+// Missing returns the Daybreak companies and contacts in the store that are not in the
+// complete dataset, the records that a full sync removes.
+func Missing(ctx context.Context, db store.Store, companies []*Company, contacts []*Contact) (deletedCompanies, deletedContacts []uuid.UUID, err error) {
+	var tx txn.Txn
+	if tx, err = db.Begin(ctx, &sql.TxOptions{ReadOnly: true}); err != nil {
+		return nil, nil, err
+	}
+	defer tx.Rollback()
+	return missing(tx, companies, contacts)
 }
