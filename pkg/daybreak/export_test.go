@@ -40,3 +40,27 @@ func Missing(ctx context.Context, db store.Store, companies []*Company, contacts
 	defer tx.Rollback()
 	return missing(tx, companies, contacts)
 }
+
+// Changes are the records fetched from Daybreak for a sync.
+type Changes struct {
+	Full             bool
+	Companies        []*Company
+	Contacts         []*Contact
+	DeletedCompanies []uuid.UUID
+	DeletedContacts  []uuid.UUID
+}
+
+// FetchChanges fetches the records for a sync with the cursor and sync reply.
+func FetchChanges(ctx context.Context, client Client, cursor time.Time, reply *SyncReply) (*Changes, error) {
+	out, err := NewSyncTask(client, nil).fetch(ctx, cursor, reply)
+	if err != nil {
+		return nil, err
+	}
+	return &Changes{
+		Full:             out.full,
+		Companies:        out.companies,
+		Contacts:         out.contacts,
+		DeletedCompanies: out.deletedCompanies,
+		DeletedContacts:  out.deletedContacts,
+	}, nil
+}

@@ -281,7 +281,10 @@ type syncClient struct {
 	contacts     []*daybreak.Contact
 	listErr      error // returned by the list method named by listFails
 	listFails    string
-	lists        []string // the list methods that were called
+	lists        []string             // the list and retrieve methods that were called
+	reply        *daybreak.SyncReply  // the sync reply, if not set an empty reply is returned
+	notFound     map[uuid.UUID]string // the company that the named method does not find
+	fetchErr     map[string]error     // the error returned by the named fetch method
 }
 
 func (c *syncClient) Sync(_ context.Context, ifModifiedSince time.Time) (*daybreak.SyncReply, time.Time, error) {
@@ -289,7 +292,46 @@ func (c *syncClient) Sync(_ context.Context, ifModifiedSince time.Time) (*daybre
 	if c.err != nil {
 		return nil, time.Time{}, c.err
 	}
+	if c.reply != nil {
+		return c.reply, c.lastModified, nil
+	}
 	return &daybreak.SyncReply{LastModified: c.lastModified}, c.lastModified, nil
+}
+
+func (c *syncClient) RetrieveCompany(_ context.Context, id uuid.UUID) (*daybreak.Company, error) {
+	c.lists = append(c.lists, "RetrieveCompany")
+	if err := c.fetchError("RetrieveCompany", id); err != nil {
+		return nil, err
+	}
+
+	for _, company := range c.companies {
+		if company.ID == id {
+			return company, nil
+		}
+	}
+	return nil, daybreak.ErrNotFound
+}
+
+func (c *syncClient) ListCompanyContacts(_ context.Context, id uuid.UUID) ([]*daybreak.Contact, error) {
+	c.lists = append(c.lists, "ListCompanyContacts")
+	if err := c.fetchError("ListCompanyContacts", id); err != nil {
+		return nil, err
+	}
+
+	contacts := make([]*daybreak.Contact, 0)
+	for _, contact := range c.contacts {
+		if contact.CompanyID == id {
+			contacts = append(contacts, contact)
+		}
+	}
+	return contacts, nil
+}
+
+func (c *syncClient) fetchError(method string, id uuid.UUID) error {
+	if c.notFound[id] == method {
+		return &daybreak.StatusError{StatusCode: 404, Message: "not found"}
+	}
+	return c.fetchErr[method]
 }
 
 func (c *syncClient) ListCompanies(context.Context) ([]*daybreak.Company, error) {

@@ -16,6 +16,9 @@ import (
 	"go.rtnl.ai/ulid"
 )
 
+// An incremental sync with more changed companies than this fetches the full dataset.
+const fullSyncThreshold = 64
+
 // The actor that is recorded in the compliance audit log for changes made by the sync.
 var syncActorID = []byte("daybreak.Sync")
 
@@ -114,13 +117,52 @@ func (s *SyncTask) state(ctx context.Context) (state *models.DaybreakSync, err e
 }
 
 // Fetch the records that changed since the cursor from Daybreak.
+// If there is no cursor or more than fullSyncThreshold companies changed, the full
+// dataset is fetched (two requests) instead of each changed company and its contacts
+// (two requests per company).
 func (s *SyncTask) fetch(ctx context.Context, cursor time.Time, reply *SyncReply) (*changes, error) {
-	if cursor.IsZero() {
+	if cursor.IsZero() || len(reply.Companies) > fullSyncThreshold {
 		return s.fetchAll(ctx)
 	}
+	return s.fetchChanged(ctx, reply)
+}
 
-	// TODO(sc-41890): fetch incremental changes (step 8).
-	return &changes{}, nil
+// Fetch the companies that changed since the last sync with all of their contacts;
+// Daybreak updates the modified time of a company when any of its contacts change, so
+// changed contacts are fetched with their company. A company that is not found was
+// deleted after the sync request and is skipped; the next sync lists it as deleted.
+func (s *SyncTask) fetchChanged(ctx context.Context, reply *SyncReply) (out *changes, err error) {
+	out = &changes{}
+	for _, changed := range reply.Companies {
+		var (
+			company  *Company
+			contacts []*Contact
+		)
+
+		if company, err = s.client.RetrieveCompany(ctx, changed.ID); err == nil {
+			contacts, err = s.client.ListCompanyContacts(ctx, changed.ID)
+		}
+
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				log.Debug().Str("company_id", changed.ID.String()).Msg("skipping daybreak company that was deleted during the sync")
+				continue
+			}
+			return nil, err
+		}
+
+		out.companies = append(out.companies, company)
+		out.contacts = append(out.contacts, contacts...)
+	}
+
+	for _, deleted := range reply.DeletedCompanies {
+		out.deletedCompanies = append(out.deletedCompanies, deleted.ID)
+	}
+
+	for _, deleted := range reply.DeletedContacts {
+		out.deletedContacts = append(out.deletedContacts, deleted.ID)
+	}
+	return out, nil
 }
 
 // Fetch every company and contact from Daybreak for a full sync. Records that are
