@@ -14,6 +14,11 @@ import (
 	"go.rtnl.ai/ulid"
 )
 
+//===========================================================================
+// daybreak:import methods
+// TODO: remove these in SC-42076
+//===========================================================================
+
 // ListDaybreak returns a map of all the daybreak counterparty sources in the database
 // in order to match the directory ID to the internal database record ID.
 func (s *Store) ListDaybreak(ctx context.Context) (out map[string]*models.CounterpartySourceInfo, err error) {
@@ -317,82 +322,273 @@ func (t *Tx) listMapCounterpartyContactsByEmail(counterpartyID ulid.ULID) (conta
 	return contacts, nil
 }
 
-// TODO(sc-41890): implement the Daybreak sync methods (step 5); until then the sync
-// cannot be run against the SQLite store. DeleteDaybreak is implemented above.
-
 //===========================================================================
 // Daybreak Sync State
 //===========================================================================
 
+const (
+	retrieveDaybreakSyncSQL = "SELECT * FROM daybreak_sync WHERE id=1"
+	updateDaybreakSyncSQL   = "INSERT INTO daybreak_sync (id, cursor, started, finished, result, error, inserted, updated, deleted, skipped, modified) VALUES (1, :cursor, :started, :finished, :result, :error, :inserted, :updated, :deleted, :skipped, :modified) ON CONFLICT (id) DO UPDATE SET cursor=excluded.cursor, started=excluded.started, finished=excluded.finished, result=excluded.result, error=excluded.error, inserted=excluded.inserted, updated=excluded.updated, deleted=excluded.deleted, skipped=excluded.skipped, modified=excluded.modified"
+)
+
 // Retrieve the state of the Daybreak sync; returns an empty state before the first sync.
-func (t *Tx) RetrieveDaybreakSync() (*models.DaybreakSync, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) RetrieveDaybreakSync() (state *models.DaybreakSync, err error) {
+	state = &models.DaybreakSync{}
+	if err = state.Scan(t.tx.QueryRow(retrieveDaybreakSyncSQL)); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return &models.DaybreakSync{}, nil
+		}
+		return nil, dbe(err)
+	}
+	return state, nil
 }
 
 // Create or update the single row state of the Daybreak sync.
-func (t *Tx) UpdateDaybreakSync(state *models.DaybreakSync) error {
-	return dberr.ErrNotImplemented
+func (t *Tx) UpdateDaybreakSync(state *models.DaybreakSync) (err error) {
+	state.Modified = time.Now()
+	if _, err = t.tx.Exec(updateDaybreakSyncSQL, state.Params()...); err != nil {
+		return dbe(err)
+	}
+	return nil
 }
 
 //===========================================================================
 // Daybreak Counterparties
 //===========================================================================
 
+const (
+	listDaybreakCounterpartiesSQL   = "SELECT directory_id, id FROM counterparties WHERE source='daybreak' AND registered_directory=:directory AND directory_id IS NOT NULL"
+	retrieveDaybreakCounterpartySQL = "SELECT * FROM counterparties WHERE source='daybreak' AND registered_directory=:directory AND directory_id=:directoryID"
+	convertDaybreakCounterpartySQL  = "UPDATE counterparties SET source='user', registered_directory=NULL, directory_id=NULL, modified=:modified WHERE id=:id AND source='daybreak'"
+	unlinkDaybreakContactsSQL       = "UPDATE contacts SET daybreak_id=NULL, modified=:modified WHERE counterparty_id=:counterpartyID AND daybreak_id IS NOT NULL"
+)
+
 // List the counterparty ID of every Daybreak counterparty by Daybreak company UUID.
-func (t *Tx) ListDaybreakCounterparties() (map[uuid.UUID]ulid.ULID, error) {
-	return nil, dberr.ErrNotImplemented
+// Counterparties whose directory ID is not a UUID are skipped with a warning.
+func (t *Tx) ListDaybreakCounterparties() (out map[uuid.UUID]ulid.ULID, err error) {
+	var rows *sql.Rows
+	if rows, err = t.tx.Query(listDaybreakCounterpartiesSQL, sql.Named("directory", models.DaybreakDirectory)); err != nil {
+		return nil, dbe(err)
+	}
+	defer rows.Close()
+
+	out = make(map[uuid.UUID]ulid.ULID)
+	for rows.Next() {
+		var (
+			directoryID    string
+			counterpartyID ulid.ULID
+			companyID      uuid.UUID
+		)
+
+		if err = rows.Scan(&directoryID, &counterpartyID); err != nil {
+			return nil, err
+		}
+
+		if companyID, err = uuid.Parse(directoryID); err != nil {
+			log.Warn().Str("counterparty_id", counterpartyID.String()).Str("directory_id", directoryID).Msg("daybreak counterparty directory id is not a uuid")
+			continue
+		}
+		out[companyID] = counterpartyID
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, dbe(err)
+	}
+	return out, nil
 }
 
 // Retrieve the Daybreak counterparty and its contacts by Daybreak company UUID.
-func (t *Tx) RetrieveDaybreakCounterparty(companyID uuid.UUID) (*models.Counterparty, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) RetrieveDaybreakCounterparty(companyID uuid.UUID) (counterparty *models.Counterparty, err error) {
+	counterparty = &models.Counterparty{}
+	if err = counterparty.Scan(t.tx.QueryRow(retrieveDaybreakCounterpartySQL, sql.Named("directory", models.DaybreakDirectory), sql.Named("directoryID", companyID.String()))); err != nil {
+		return nil, dbe(err)
+	}
+
+	if err = t.listCounterpartyContacts(counterparty); err != nil {
+		return nil, err
+	}
+	return counterparty, nil
 }
 
 // Convert a Daybreak counterparty into a user record in place, unlinking its contacts
 // from Daybreak, so that its transactions and sunrise tokens are kept.
-func (t *Tx) ConvertDaybreakCounterparty(counterpartyID ulid.ULID, auditLog *models.ComplianceAuditLog) error {
-	return dberr.ErrNotImplemented
+func (t *Tx) ConvertDaybreakCounterparty(counterpartyID ulid.ULID, auditLog *models.ComplianceAuditLog) (err error) {
+	modified := time.Now()
+
+	var result sql.Result
+	if result, err = t.tx.Exec(convertDaybreakCounterpartySQL, sql.Named("id", counterpartyID), sql.Named("modified", modified)); err != nil {
+		return dbe(err)
+	} else if nRows, _ := result.RowsAffected(); nRows == 0 {
+		return dberr.ErrNotFound
+	}
+
+	if _, err = t.tx.Exec(unlinkDaybreakContactsSQL, sql.Named("counterpartyID", counterpartyID), sql.Named("modified", modified)); err != nil {
+		return dbe(err)
+	}
+
+	actorID, actorType := t.GetActor()
+	return t.CreateComplianceAuditLog(&models.ComplianceAuditLog{
+		ActorID:          actorID,
+		ActorType:        actorType,
+		ResourceID:       counterpartyID.Bytes(),
+		ResourceType:     enum.ResourceCounterparty,
+		ResourceModified: modified,
+		Action:           enum.ActionUpdate,
+		ChangeNotes:      auditNotes(auditLog, "Tx.ConvertDaybreakCounterparty()"),
+	})
 }
 
 //===========================================================================
 // Daybreak Contacts
 //===========================================================================
 
+const (
+	listDaybreakContactsSQL    = "SELECT daybreak_id, id FROM contacts WHERE daybreak_id IS NOT NULL"
+	retrieveDaybreakContactSQL = "SELECT * FROM contacts WHERE daybreak_id=:daybreakID"
+	updateDaybreakContactSQL   = "UPDATE contacts SET name=:name, email=:email, role=:role, is_primary=:isPrimary, daybreak_id=:daybreakID, modified=:modified WHERE id=:id AND counterparty_id=:counterpartyID"
+)
+
 // List the contact ID of every Daybreak contact by Daybreak contact UUID.
-func (t *Tx) ListDaybreakContacts() (map[uuid.UUID]ulid.ULID, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) ListDaybreakContacts() (out map[uuid.UUID]ulid.ULID, err error) {
+	var rows *sql.Rows
+	if rows, err = t.tx.Query(listDaybreakContactsSQL); err != nil {
+		return nil, dbe(err)
+	}
+	defer rows.Close()
+
+	out = make(map[uuid.UUID]ulid.ULID)
+	for rows.Next() {
+		var (
+			daybreakID uuid.UUID
+			contactID  ulid.ULID
+		)
+
+		if err = rows.Scan(&daybreakID, &contactID); err != nil {
+			return nil, err
+		}
+		out[daybreakID] = contactID
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, dbe(err)
+	}
+	return out, nil
 }
 
 // Retrieve a Daybreak contact by Daybreak contact UUID.
-func (t *Tx) RetrieveDaybreakContact(contactID uuid.UUID) (*models.Contact, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) RetrieveDaybreakContact(contactID uuid.UUID) (contact *models.Contact, err error) {
+	contact = &models.Contact{}
+	if err = contact.Scan(t.tx.QueryRow(retrieveDaybreakContactSQL, sql.Named("daybreakID", contactID.String()))); err != nil {
+		return nil, dbe(err)
+	}
+	return contact, nil
 }
 
 // Update a contact including its primary flag and Daybreak ID.
-func (t *Tx) UpdateDaybreakContact(contact *models.Contact, auditLog *models.ComplianceAuditLog) error {
-	return dberr.ErrNotImplemented
+func (t *Tx) UpdateDaybreakContact(contact *models.Contact, auditLog *models.ComplianceAuditLog) (err error) {
+	if contact.ID.IsZero() {
+		return dberr.ErrMissingID
+	}
+
+	if contact.CounterpartyID.IsZero() {
+		return dberr.ErrMissingReference
+	}
+
+	contact.Modified = time.Now()
+
+	var result sql.Result
+	if result, err = t.tx.Exec(updateDaybreakContactSQL, contact.Params()...); err != nil {
+		return dbe(err)
+	} else if nRows, _ := result.RowsAffected(); nRows == 0 {
+		return dberr.ErrNotFound
+	}
+
+	actorID, actorType := t.GetActor()
+	return t.CreateComplianceAuditLog(&models.ComplianceAuditLog{
+		ActorID:          actorID,
+		ActorType:        actorType,
+		ResourceID:       contact.ID.Bytes(),
+		ResourceType:     enum.ResourceContact,
+		ResourceModified: contact.Modified,
+		Action:           enum.ActionUpdate,
+		ChangeNotes:      auditNotes(auditLog, "Tx.UpdateDaybreakContact()"),
+	})
 }
 
 //===========================================================================
 // Daybreak Overrides
 //===========================================================================
 
+const (
+	listDaybreakOverridesSQL    = "SELECT * FROM daybreak_overrides ORDER BY created"
+	retrieveDaybreakOverrideSQL = "SELECT * FROM daybreak_overrides WHERE daybreak_id=:daybreakID"
+	createDaybreakOverrideSQL   = "INSERT INTO daybreak_overrides (daybreak_id, counterparty_id, reason, created, modified) VALUES (:daybreakID, :counterpartyID, :reason, :created, :modified)"
+	deleteDaybreakOverrideSQL   = "DELETE FROM daybreak_overrides WHERE daybreak_id=:daybreakID"
+)
+
 // List the Daybreak companies that are replaced by a user record.
-func (t *Tx) ListDaybreakOverrides() ([]*models.DaybreakOverride, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) ListDaybreakOverrides() (out []*models.DaybreakOverride, err error) {
+	var rows *sql.Rows
+	if rows, err = t.tx.Query(listDaybreakOverridesSQL); err != nil {
+		return nil, dbe(err)
+	}
+	defer rows.Close()
+
+	out = make([]*models.DaybreakOverride, 0)
+	for rows.Next() {
+		override := &models.DaybreakOverride{}
+		if err = override.Scan(rows); err != nil {
+			return nil, err
+		}
+		out = append(out, override)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, dbe(err)
+	}
+	return out, nil
 }
 
 // Retrieve the override of a Daybreak company, if it is replaced by a user record.
-func (t *Tx) RetrieveDaybreakOverride(companyID uuid.UUID) (*models.DaybreakOverride, error) {
-	return nil, dberr.ErrNotImplemented
+func (t *Tx) RetrieveDaybreakOverride(companyID uuid.UUID) (override *models.DaybreakOverride, err error) {
+	override = &models.DaybreakOverride{}
+	if err = override.Scan(t.tx.QueryRow(retrieveDaybreakOverrideSQL, sql.Named("daybreakID", companyID.String()))); err != nil {
+		return nil, dbe(err)
+	}
+	return override, nil
 }
 
 // Create an override so that the sync skips a Daybreak company.
-func (t *Tx) CreateDaybreakOverride(override *models.DaybreakOverride) error {
-	return dberr.ErrNotImplemented
+func (t *Tx) CreateDaybreakOverride(override *models.DaybreakOverride) (err error) {
+	if override.CounterpartyID.IsZero() {
+		return dberr.ErrMissingReference
+	}
+
+	override.Created = time.Now()
+	override.Modified = override.Created
+
+	if _, err = t.tx.Exec(createDaybreakOverrideSQL, override.Params()...); err != nil {
+		return dbe(err)
+	}
+	return nil
 }
 
 // Delete the override of a Daybreak company so that it is synced again.
-func (t *Tx) DeleteDaybreakOverride(companyID uuid.UUID) error {
-	return dberr.ErrNotImplemented
+func (t *Tx) DeleteDaybreakOverride(companyID uuid.UUID) (err error) {
+	var result sql.Result
+	if result, err = t.tx.Exec(deleteDaybreakOverrideSQL, sql.Named("daybreakID", companyID.String())); err != nil {
+		return dbe(err)
+	} else if nRows, _ := result.RowsAffected(); nRows == 0 {
+		return dberr.ErrNotFound
+	}
+	return nil
+}
+
+// Appends the method to the change notes of the audit log (which may be nil).
+func auditNotes(auditLog *models.ComplianceAuditLog, method string) sql.NullString {
+	notes := sql.NullString{Valid: true, String: method}
+	if auditLog != nil && auditLog.ChangeNotes.Valid {
+		notes.String = auditLog.ChangeNotes.String + "-" + notes.String
+	}
+	return notes
 }
