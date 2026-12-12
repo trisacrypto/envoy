@@ -75,3 +75,14 @@ func RemoveRecords(ctx context.Context, db store.Store, companies, contacts []uu
 	}
 	return state, nil
 }
+
+// NewTestScheduler creates a scheduler that runs the sync function instead of a sync
+// task, so that tests can control the result and duration of each sync.
+func NewTestScheduler(interval, jitter time.Duration, sync func(context.Context) (*models.DaybreakSync, error)) *Scheduler {
+	return &Scheduler{interval: interval, jitter: jitter, sync: sync}
+}
+
+// NextSync returns the delay until the next scheduled sync.
+func NextSync(s *Scheduler) time.Duration {
+	return s.next()
+}

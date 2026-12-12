@@ -13,6 +13,8 @@ var (
 	ErrNotModified      = errors.New("daybreak has not been modified since the last sync")
 	ErrNoLastModified   = errors.New("daybreak sync reply does not have a valid Last-Modified header")
 	ErrInvalidSignature = errors.New("daybreak response signature could not be verified")
+	ErrSyncInProgress   = errors.New("a daybreak sync is already running")
+	ErrSchedulerRunning = errors.New("the daybreak sync scheduler is already running")
 
 	// Daybreak returns 400 when the request is missing the Authorization, X-Request-ID,
 	// or X-Timestamp header, the X-Timestamp is not RFC 3339, or the X-Request-ID is
