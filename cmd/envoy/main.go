@@ -664,8 +664,14 @@ func daybreakImport(c *cli.Context) (err error) {
 			continue
 		}
 
-		if !modelCounterparty.RegisteredDirectory.Valid || modelCounterparty.RegisteredDirectory.String != "daybreak.rotational.io" {
-			log.Warn().Str("directory_id", apiCounterparty.DirectoryID).Str("name", apiCounterparty.Name).Msg("registered directory must be 'daybreak.rotational.io' to import")
+		// Daybreak counterparties are identified by the Daybreak registered directory and
+		// the lowercase company UUID; older import files use the legacy directory name.
+		switch modelCounterparty.RegisteredDirectory.String {
+		case models.DaybreakDirectory, models.LegacyDaybreakDirectory:
+			modelCounterparty.RegisteredDirectory.String = models.DaybreakDirectory
+			modelCounterparty.DirectoryID.String = strings.ToLower(modelCounterparty.DirectoryID.String)
+		default:
+			log.Warn().Str("directory_id", apiCounterparty.DirectoryID).Str("name", apiCounterparty.Name).Msgf("registered directory must be %q to import", models.DaybreakDirectory)
 			continue
 		}
 

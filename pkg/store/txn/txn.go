@@ -37,6 +37,7 @@ type Txn interface {
 	APIKeyTxn
 	ResetPasswordLinkTxn
 	ComplianceAuditLogTxn
+	DaybreakTxn
 }
 
 // TransactionTxn stores some lightweight information about specific transactions
@@ -160,16 +161,34 @@ type ComplianceAuditLogTxn interface {
 	// NOTE: ComplianceAuditLogs are required to be immutable; do not create Update or Delete functions
 }
 
-// Methods required for managing Daybreak records in the database. This interface allows
-// us to have a single transaction open for a daybreak operation so that with respect
-// to a single counterparty we completely create the record or rollback on failure.
-//
-// NOTE: this is not part of the Txn interface since it is not required for the
-// server to function but is useful for Daybreak-specific operations.
+// DaybreakTxn contains the methods used by the Daybreak sync, which applies all of
+// the changes from Daybreak and the new sync cursor in a single transaction so that a
+// sync is either applied completely or not at all. Daybreak counterparties and
+// contacts are looked up by their Daybreak UUID. The sync uses the CounterpartyTxn
+// and ContactTxn methods to create, update, and delete records, and DeleteDaybreak so
+// that counterparties with transactions are not deleted.
 type DaybreakTxn interface {
-	// NOTE: no audit logs required for DaybreakTxn resource
-	ListDaybreak() (map[string]*models.CounterpartySourceInfo, error)
-	CreateDaybreak(counterparty *models.Counterparty) error
-	UpdateDaybreak(counterparty *models.Counterparty) error
-	DeleteDaybreak(counterpartyID ulid.ULID, ignoreTxns bool) error
+	// The state of the sync; returns an empty state before the first sync.
+	RetrieveDaybreakSync() (*models.DaybreakSync, error)
+	UpdateDaybreakSync(*models.DaybreakSync) error
+
+	// Daybreak counterparties by Daybreak company UUID. List returns the counterparty
+	// ID of every Daybreak counterparty and retrieve includes the contacts. Converting
+	// a Daybreak counterparty makes it a user record in place and unlinks its contacts.
+	ListDaybreakCounterparties() (map[uuid.UUID]ulid.ULID, error)
+	RetrieveDaybreakCounterparty(companyID uuid.UUID) (*models.Counterparty, error)
+	ConvertDaybreakCounterparty(counterpartyID ulid.ULID, auditLog *models.ComplianceAuditLog) error
+	DeleteDaybreak(counterpartyID ulid.ULID, ignoreTxns bool, auditLog *models.ComplianceAuditLog) error
+
+	// Daybreak contacts by Daybreak contact UUID. Unlike UpdateContact, updating a
+	// Daybreak contact also updates the primary flag and the Daybreak ID.
+	ListDaybreakContacts() (map[uuid.UUID]ulid.ULID, error)
+	RetrieveDaybreakContact(contactID uuid.UUID) (*models.Contact, error)
+	UpdateDaybreakContact(*models.Contact, *models.ComplianceAuditLog) error
+
+	// Daybreak companies that are replaced by a user record and skipped by the sync.
+	ListDaybreakOverrides() ([]*models.DaybreakOverride, error)
+	RetrieveDaybreakOverride(companyID uuid.UUID) (*models.DaybreakOverride, error)
+	CreateDaybreakOverride(*models.DaybreakOverride) error
+	DeleteDaybreakOverride(companyID uuid.UUID) error
 }

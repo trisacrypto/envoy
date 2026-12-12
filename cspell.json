@@ -59,6 +59,8 @@
         "htmx",
         "subtest",
         "subtests",
+        "VASP",
+        "TRIXO"
     ],
     "ignoreWords": [
         "bufconn",
@@ -74,6 +76,6 @@
         "tsrv",
         "vaspbot",
         "buildx",
-        "stretchr",
+        "stretchr"
     ]
 }

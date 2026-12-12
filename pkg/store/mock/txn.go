@@ -101,10 +101,19 @@ type Tx struct {
 	OnListComplianceAuditLogs        func(page *models.ComplianceAuditLogPageInfo) (*models.ComplianceAuditLogPage, error)
 	OnCreateComplianceAuditLog       func(log *models.ComplianceAuditLog) error
 	OnRetrieveComplianceAuditLog     func(id ulid.ULID) (*models.ComplianceAuditLog, error)
-	OnListDaybreak                   func() (map[string]*models.CounterpartySourceInfo, error)
-	OnCreateDaybreak                 func(counterparty *models.Counterparty) error
-	OnUpdateDaybreak                 func(counterparty *models.Counterparty) error
-	OnDeleteDaybreak                 func(counterpartyID ulid.ULID, ignoreTxns bool) error
+	OnRetrieveDaybreakSync           func() (*models.DaybreakSync, error)
+	OnUpdateDaybreakSync             func(state *models.DaybreakSync) error
+	OnListDaybreakCounterparties     func() (map[uuid.UUID]ulid.ULID, error)
+	OnRetrieveDaybreakCounterparty   func(companyID uuid.UUID) (*models.Counterparty, error)
+	OnConvertDaybreakCounterparty    func(counterpartyID ulid.ULID, log *models.ComplianceAuditLog) error
+	OnDeleteDaybreak                 func(counterpartyID ulid.ULID, ignoreTxns bool, log *models.ComplianceAuditLog) error
+	OnListDaybreakContacts           func() (map[uuid.UUID]ulid.ULID, error)
+	OnRetrieveDaybreakContact        func(contactID uuid.UUID) (*models.Contact, error)
+	OnUpdateDaybreakContact          func(in *models.Contact, log *models.ComplianceAuditLog) error
+	OnListDaybreakOverrides          func() ([]*models.DaybreakOverride, error)
+	OnRetrieveDaybreakOverride       func(companyID uuid.UUID) (*models.DaybreakOverride, error)
+	OnCreateDaybreakOverride         func(in *models.DaybreakOverride) error
+	OnDeleteDaybreakOverride         func(companyID uuid.UUID) error
 }
 
 //===========================================================================
@@ -1133,50 +1142,158 @@ func (tx *Tx) RetrieveComplianceAuditLog(id ulid.ULID) (*models.ComplianceAuditL
 // Daybreak Interface Methods
 //===========================================================================
 
-// Calls the callback previously set with "OnListDaybreak()".
-func (tx *Tx) ListDaybreak() (map[string]*models.CounterpartySourceInfo, error) {
+// Calls the callback previously set with "OnRetrieveDaybreakSync()".
+func (tx *Tx) RetrieveDaybreakSync() (*models.DaybreakSync, error) {
 	if err := tx.check(false); err != nil {
 		return nil, err
 	}
 
-	if tx.OnListDaybreak != nil {
-		return tx.OnListDaybreak()
+	if tx.OnRetrieveDaybreakSync != nil {
+		return tx.OnRetrieveDaybreakSync()
 	}
-	panic("ListDaybreak callback not set")
+	panic("RetrieveDaybreakSync callback not set")
 }
 
-// Calls the callback previously set with "OnCreateDaybreak()".
-func (tx *Tx) CreateDaybreak(counterparty *models.Counterparty) error {
+// Calls the callback previously set with "OnUpdateDaybreakSync()".
+func (tx *Tx) UpdateDaybreakSync(state *models.DaybreakSync) error {
 	if err := tx.check(true); err != nil {
 		return err
 	}
 
-	if tx.OnCreateDaybreak != nil {
-		return tx.OnCreateDaybreak(counterparty)
+	if tx.OnUpdateDaybreakSync != nil {
+		return tx.OnUpdateDaybreakSync(state)
 	}
-	panic("CreateDaybreak callback not set")
+	panic("UpdateDaybreakSync callback not set")
 }
 
-// Calls the callback previously set with "OnUpdateDaybreak()".
-func (tx *Tx) UpdateDaybreak(counterparty *models.Counterparty) error {
+// Calls the callback previously set with "OnListDaybreakCounterparties()".
+func (tx *Tx) ListDaybreakCounterparties() (map[uuid.UUID]ulid.ULID, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnListDaybreakCounterparties != nil {
+		return tx.OnListDaybreakCounterparties()
+	}
+	panic("ListDaybreakCounterparties callback not set")
+}
+
+// Calls the callback previously set with "OnRetrieveDaybreakCounterparty()".
+func (tx *Tx) RetrieveDaybreakCounterparty(companyID uuid.UUID) (*models.Counterparty, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnRetrieveDaybreakCounterparty != nil {
+		return tx.OnRetrieveDaybreakCounterparty(companyID)
+	}
+	panic("RetrieveDaybreakCounterparty callback not set")
+}
+
+// Calls the callback previously set with "OnConvertDaybreakCounterparty()".
+func (tx *Tx) ConvertDaybreakCounterparty(counterpartyID ulid.ULID, log *models.ComplianceAuditLog) error {
 	if err := tx.check(true); err != nil {
 		return err
 	}
 
-	if tx.OnUpdateDaybreak != nil {
-		return tx.OnUpdateDaybreak(counterparty)
+	if tx.OnConvertDaybreakCounterparty != nil {
+		return tx.OnConvertDaybreakCounterparty(counterpartyID, log)
 	}
-	panic("UpdateDaybreak callback not set")
+	panic("ConvertDaybreakCounterparty callback not set")
 }
 
 // Calls the callback previously set with "OnDeleteDaybreak()".
-func (tx *Tx) DeleteDaybreak(counterpartyID ulid.ULID, ignoreTxns bool) error {
+func (tx *Tx) DeleteDaybreak(counterpartyID ulid.ULID, ignoreTxns bool, log *models.ComplianceAuditLog) error {
 	if err := tx.check(true); err != nil {
 		return err
 	}
 
 	if tx.OnDeleteDaybreak != nil {
-		return tx.OnDeleteDaybreak(counterpartyID, ignoreTxns)
+		return tx.OnDeleteDaybreak(counterpartyID, ignoreTxns, log)
 	}
 	panic("DeleteDaybreak callback not set")
+}
+
+// Calls the callback previously set with "OnListDaybreakContacts()".
+func (tx *Tx) ListDaybreakContacts() (map[uuid.UUID]ulid.ULID, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnListDaybreakContacts != nil {
+		return tx.OnListDaybreakContacts()
+	}
+	panic("ListDaybreakContacts callback not set")
+}
+
+// Calls the callback previously set with "OnRetrieveDaybreakContact()".
+func (tx *Tx) RetrieveDaybreakContact(contactID uuid.UUID) (*models.Contact, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnRetrieveDaybreakContact != nil {
+		return tx.OnRetrieveDaybreakContact(contactID)
+	}
+	panic("RetrieveDaybreakContact callback not set")
+}
+
+// Calls the callback previously set with "OnUpdateDaybreakContact()".
+func (tx *Tx) UpdateDaybreakContact(in *models.Contact, log *models.ComplianceAuditLog) error {
+	if err := tx.check(true); err != nil {
+		return err
+	}
+
+	if tx.OnUpdateDaybreakContact != nil {
+		return tx.OnUpdateDaybreakContact(in, log)
+	}
+	panic("UpdateDaybreakContact callback not set")
+}
+
+// Calls the callback previously set with "OnListDaybreakOverrides()".
+func (tx *Tx) ListDaybreakOverrides() ([]*models.DaybreakOverride, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnListDaybreakOverrides != nil {
+		return tx.OnListDaybreakOverrides()
+	}
+	panic("ListDaybreakOverrides callback not set")
+}
+
+// Calls the callback previously set with "OnRetrieveDaybreakOverride()".
+func (tx *Tx) RetrieveDaybreakOverride(companyID uuid.UUID) (*models.DaybreakOverride, error) {
+	if err := tx.check(false); err != nil {
+		return nil, err
+	}
+
+	if tx.OnRetrieveDaybreakOverride != nil {
+		return tx.OnRetrieveDaybreakOverride(companyID)
+	}
+	panic("RetrieveDaybreakOverride callback not set")
+}
+
+// Calls the callback previously set with "OnCreateDaybreakOverride()".
+func (tx *Tx) CreateDaybreakOverride(in *models.DaybreakOverride) error {
+	if err := tx.check(true); err != nil {
+		return err
+	}
+
+	if tx.OnCreateDaybreakOverride != nil {
+		return tx.OnCreateDaybreakOverride(in)
+	}
+	panic("CreateDaybreakOverride callback not set")
+}
+
+// Calls the callback previously set with "OnDeleteDaybreakOverride()".
+func (tx *Tx) DeleteDaybreakOverride(companyID uuid.UUID) error {
+	if err := tx.check(true); err != nil {
+		return err
+	}
+
+	if tx.OnDeleteDaybreakOverride != nil {
+		return tx.OnDeleteDaybreakOverride(companyID)
+	}
+	panic("DeleteDaybreakOverride callback not set")
 }
