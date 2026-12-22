@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -161,6 +162,9 @@ func (p *TRPPacket) Remote() sql.NullString {
 // If a hostname is available, perform an identity lookup.
 // Note: name matches must be exact; they are not fuzzy searches.
 func (p *TRPPacket) ResolveCounterparty() (err error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
 	// Attempt to resolve the counterparty from the incoming mTLS connection
 	if p.mtls != nil {
 		if len(p.mtls.PeerCertificates) > 0 {
@@ -169,7 +173,7 @@ func (p *TRPPacket) ResolveCounterparty() (err error) {
 			hostnames = append(hostnames, cert.Subject.CommonName)
 			hostnames = append(hostnames, cert.DNSNames...)
 
-			if p.Counterparty, err = p.resolveCounterpartyHostname(hostnames...); err == nil {
+			if p.Counterparty, err = p.resolveCounterpartyHostname(ctx, hostnames...); err == nil {
 				return nil
 			}
 		}
@@ -178,9 +182,9 @@ func (p *TRPPacket) ResolveCounterparty() (err error) {
 	if p.payload != nil {
 		if inquiry, ok := p.message.(*trp.Inquiry); ok {
 			// Attempt to resolve the counterparty from the callback hostname
-			if callback := inquiry.Callback; callback != "" {
-				if uri, err := url.Parse(callback); err == nil {
-					if p.Counterparty, err = p.resolveCounterpartyHostname(uri.Host); err == nil {
+			if callback := strings.TrimSpace(inquiry.Callback); callback != "" {
+				if uri, err := url.Parse(callback); err == nil && uri.Scheme == "https" && uri.Host != "" {
+					if p.Counterparty, err = p.resolveCounterpartyHostname(ctx, uri.Host); err == nil {
 						return nil
 					}
 				}
@@ -194,7 +198,7 @@ func (p *TRPPacket) ResolveCounterparty() (err error) {
 
 	// If we get to this point and we were unable to resolve a counterparty then only
 	// return an error if this transaction is being created (a counterparty is required
-	// to associate with the tranaction). Otherwise return no error in the case of an
+	// to associate with the transaction). Otherwise return no error in the case of an
 	// update because of resolution or confirmation.
 	if p.DB.Created() {
 		return ErrNoCounterpartyInfo
@@ -202,23 +206,35 @@ func (p *TRPPacket) ResolveCounterparty() (err error) {
 	return nil
 }
 
-func (p *TRPPacket) resolveCounterpartyHostname(hostnames ...string) (counterparty *models.Counterparty, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
+func (p *TRPPacket) resolveCounterpartyHostname(ctx context.Context, hostnames ...string) (counterparty *models.Counterparty, err error) {
 	var trpClient *client.Client
 	if trpClient, err = client.New(); err != nil {
 		return nil, err
 	}
 
+	seen := make(map[string]struct{}, len(hostnames))
 	for _, host := range hostnames {
+		host = strings.TrimSpace(host)
+		if host == "" {
+			continue
+		}
+
 		uri := url.URL{Scheme: "https", Host: host}
+		hostname := strings.TrimSpace(uri.Hostname())
+		if hostname == "" {
+			continue
+		}
+
+		if _, ok := seen[hostname]; ok {
+			continue
+		}
+		seen[hostname] = struct{}{}
 
 		// Attempt to lookup the counterparty in the database by common name
-		if counterparty, err = p.DB.LookupCounterparty(models.FieldCommonName, uri.Hostname()); err == nil {
+		if counterparty, err = p.DB.LookupCounterparty(models.FieldCommonName, hostname); err == nil {
 			return counterparty, nil
 		} else {
-			p.Log.Debug().Err(err).Str("hostname", uri.Hostname()).Msg("counterparty not found by hostname")
+			p.Log.Debug().Err(err).Str("hostname", hostname).Msg("counterparty not found by hostname")
 		}
 
 		// Attempt to lookup the counterparty identity from the host
@@ -244,7 +260,7 @@ func (p *TRPPacket) resolveCounterpartyHostname(hostnames ...string) (counterpar
 			Source:     enum.SourcePeer,
 			Protocol:   enum.ProtocolTRP,
 			Endpoint:   uri.String(),
-			CommonName: uri.Hostname(),
+			CommonName: hostname,
 			Name:       identity.Name,
 			LEI:        sql.NullString{Valid: identity.LEI != "", String: identity.LEI},
 			Country:    sql.NullString{Valid: false},
